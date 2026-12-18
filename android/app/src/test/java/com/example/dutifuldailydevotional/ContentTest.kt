@@ -1,5 +1,6 @@
 package com.example.dutifuldailydevotional
 
+import com.example.dutifuldailydevotional.data.content.AssetContentRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -9,6 +10,8 @@ import org.junit.Test
 import org.json.JSONObject
 import java.io.File
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 /** Mirrors the iOS DevotionalProvider, SourceReference, content and LocalTextStore tests. */
 class ContentTest {
@@ -46,6 +49,33 @@ class ContentTest {
         assertEquals(61, dates.size)
         assertEquals(LocalDate.of(2028, 1, 1), dates.first())
         assertEquals(LocalDate.of(2028, 3, 1), dates.last())
+    }
+
+    @Test fun nextMidnightFollowsLocalCalendarAcrossDstAndYearEnd() {
+        val zone = ZoneId.of("America/New_York")
+        for ((date, hours) in listOf("2026-03-08" to 23, "2026-11-01" to 25, "2026-12-31" to 24)) {
+            val start = LocalDate.parse(date).atStartOfDay(zone)
+            val expected = start.toInstant().toEpochMilli() + hours * 3_600_000L
+            assertEquals(expected, DevotionalProvider.nextMidnightEpochMillis(start))
+            assertEquals(expected, DevotionalProvider.nextMidnightEpochMillis(start.plusHours(12)))
+        }
+        val late = ZonedDateTime.parse("2028-02-29T23:59:59.999+05:30")
+        assertEquals(late.toInstant().toEpochMilli() + 1, DevotionalProvider.nextMidnightEpochMillis(late))
+    }
+
+    @Test fun byIdRejectsExtraPartsBeforeOpeningAssets() {
+        val repo = AssetContentRepository(openAsset = { error("unexpected asset read") })
+        for (id in listOf("christian-1-extra", "christian-1-", "christian", "christian-", "unknown-1", "jewish-x")) {
+            assertNull(id, repo.byIdSync(id))
+        }
+    }
+
+    @Test fun missingAndDuplicateVersesCannotProduceAPartialPassage() {
+        val ref = SourceReference("John", 14, 1..2)
+        val verse = TextVerse(1, "One")
+        assertNull(LocalText.passageText(TextDivision(14, listOf(verse, verse)), ref))
+        assertNull(LocalText.passageText(TextDivision(14, emptyList()), ref.copy(verses = null)))
+        assertNull(LocalText.division("{", 1))
     }
 
     @Test fun everyTraditionDecodesWithContiguousDaysAndSharedThemes() {
