@@ -39,6 +39,7 @@ import java.time.format.FormatStyle
 @Composable
 fun ArchiveScreen(viewModel: AppViewModel, onOpen: (String) -> Unit) {
     val catalog by viewModel.archiveCatalog.collectAsStateWithLifecycle()
+    val loading by viewModel.isLoadingArchive.collectAsStateWithLifecycle()
     val today by viewModel.currentDate.collectAsStateWithLifecycle()
     val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
     val notedIds by viewModel.notedIds.collectAsStateWithLifecycle()
@@ -64,6 +65,7 @@ fun ArchiveScreen(viewModel: AppViewModel, onOpen: (String) -> Unit) {
             modifier = Modifier.testTag("archive_search"),
         )
         when {
+            catalog.isEmpty() && loading -> Unit
             catalog.isEmpty() -> ContentUnavailable()
             visible.isEmpty() -> Text(stringResource(R.string.archive_empty), modifier = Modifier.padding(24.dp))
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 8.dp)) {

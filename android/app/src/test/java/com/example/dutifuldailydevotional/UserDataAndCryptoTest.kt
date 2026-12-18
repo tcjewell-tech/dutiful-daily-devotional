@@ -280,6 +280,41 @@ class UserDataAndCryptoTest {
         assertEquals("replacement", cipher.decrypt(store.notes.getValue("bad"), "bad"))
     }
 
+    @Test fun transientOutageRetainsDirtyWarningUntilFlushedOnRecovery() = runTest {
+        var failEncrypt = true
+        val flakyCipher = object : NoteCipher {
+            override fun encrypt(plaintext: String, associatedData: String): EncryptedPayload {
+                if (failEncrypt) throw GeneralSecurityException()
+                return cipher.encrypt(plaintext, associatedData)
+            }
+
+            override fun decrypt(payload: EncryptedPayload, associatedData: String) =
+                cipher.decrypt(payload, associatedData)
+        }
+        val repo = repository(flakyCipher)
+        repo.setNote("a", "unsaved note")
+        assertTrue(repo.isUsingInMemoryFallback.value)
+        assertFalse("a" in store.notes)
+
+        // Recover cipher and write a different entry: dirty note "a" must flush and clear the fallback banner.
+        failEncrypt = false
+        repo.setNote("b", "second note")
+        assertFalse(repo.isUsingInMemoryFallback.value)
+        assertEquals("unsaved note", cipher.decrypt(store.notes.getValue("a"), "a"))
+        assertEquals("second note", cipher.decrypt(store.notes.getValue("b"), "b"))
+    }
+
+    @Test fun clearAllPrivateDataAfterOutageClearsFallbackFlag() = runTest {
+        store.failed = true
+        val repo = repository()
+        repo.setFavorite("a", true)
+        assertTrue(repo.isUsingInMemoryFallback.value)
+        store.failed = false
+        repo.clearAllPrivateData()
+        assertFalse(repo.isUsingInMemoryFallback.value)
+        assertTrue(store.favorites.isEmpty() && store.notes.isEmpty())
+    }
+
     @Test fun databaseFailureAfterLoadPreservesReadNotesAndReactiveState() = runTest {
         store.notes["a"] = cipher.encrypt("first", "a")
         val repo = repository()

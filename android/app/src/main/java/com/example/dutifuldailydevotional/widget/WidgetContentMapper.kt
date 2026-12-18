@@ -14,12 +14,9 @@ data class WidgetContent(
 object WidgetContentMapper {
     const val WIDE_WIDTH_DP = 220
 
-    // The user's discreet setting applies equally to home and keyguard hosts.
-    @Suppress("UNUSED_PARAMETER")
     fun map(
         devotional: Devotional?,
         discreetWidget: Boolean,
-        isKeyguard: Boolean,
         minWidthDp: Int,
         minHeightDp: Int,
         placeholderTitle: String,

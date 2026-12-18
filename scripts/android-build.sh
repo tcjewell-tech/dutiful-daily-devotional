@@ -104,7 +104,7 @@ permissions() {
     aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
     for apk in "$ROOT"/android/app/build/outputs/apk/debug/*.apk "$ROOT"/android/app/build/outputs/apk/release/*.apk; do
         [ -f "$apk" ] || fail "no APK at $apk. Run the build step first."
-        listed=$("$aapt2" dump permissions "$apk")
+        listed=$("$aapt2" dump permissions "$apk" | tr -d '\r')
         echo "${apk#"$ROOT"/}"
         echo "$listed" | sed 's/^/    /'
         pkg=$(printf '%s\n' "$listed" | sed -n 's/^package:[[:space:]]*\([A-Za-z0-9_.]*\).*/\1/p' | head -n 1)

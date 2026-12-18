@@ -16,6 +16,7 @@ interface ContentRepository {
     suspend fun loadDevotionals(tradition: Tradition): List<Devotional>
     suspend fun loadToday(tradition: Tradition, date: LocalDate = LocalDate.now()): Devotional?
     suspend fun loadById(id: String): Devotional?
+    suspend fun loadByIds(ids: List<String>): List<Devotional> = ids.mapNotNull { loadById(it) }
     suspend fun loadDivision(devotional: Devotional): Pair<SourceReference, TextDivision>?
     fun devotionalsSync(tradition: Tradition): List<Devotional>
     fun todaySync(tradition: Tradition, date: LocalDate = LocalDate.now()): Devotional?
@@ -71,6 +72,9 @@ class AssetContentRepository internal constructor(
         withContext(ioDispatcher) { todaySync(tradition, date) }
 
     override suspend fun loadById(id: String) = withContext(ioDispatcher) { byIdSync(id) }
+
+    override suspend fun loadByIds(ids: List<String>): List<Devotional> =
+        if (ids.isEmpty()) emptyList() else withContext(ioDispatcher) { ids.mapNotNull(::byIdSync) }
 
     override suspend fun loadDivision(devotional: Devotional) = withContext(ioDispatcher) {
         val tradition = devotional.tradition

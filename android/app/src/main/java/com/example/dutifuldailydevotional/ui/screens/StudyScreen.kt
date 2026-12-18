@@ -79,6 +79,7 @@ fun StudyScreen(devotional: Devotional, viewModel: AppViewModel) {
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val todaysPassage = stringResource(R.string.study_todays_passage)
     val loaded = context as? StudyContext.Loaded
     val firstHighlighted = remember(loaded) {
         loaded?.division?.verses?.indexOfFirst { loaded.reference.contains(it.number) } ?: -1
@@ -121,7 +122,10 @@ fun StudyScreen(devotional: Devotional, viewModel: AppViewModel) {
                     enabled = note != null,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp).testTag("study_note_input"),
                     label = { Text(stringResource(R.string.study_note_label)) },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                        autoCorrectEnabled = false,
+                    ),
                 )
                 Text(
                     stringResource(R.string.study_note_privacy),
@@ -168,7 +172,7 @@ fun StudyScreen(devotional: Devotional, viewModel: AppViewModel) {
                 }
             }
             is StudyContext.Loaded -> items(current.division.verses, key = { it.number }) { verse ->
-                VerseRow(verse, highlighted = current.reference.contains(verse.number))
+                VerseRow(verse, highlighted = current.reference.contains(verse.number), todaysPassage = todaysPassage)
             }
         }
     }
@@ -190,8 +194,7 @@ private fun StorageFallbackBanner() {
 }
 
 @Composable
-private fun VerseRow(verse: TextVerse, highlighted: Boolean) {
-    val todaysPassage = stringResource(R.string.study_todays_passage)
+private fun VerseRow(verse: TextVerse, highlighted: Boolean, todaysPassage: String) {
     val colors = MaterialTheme.colorScheme
     Surface(
         color = if (highlighted) colors.primaryContainer else Color.Transparent,

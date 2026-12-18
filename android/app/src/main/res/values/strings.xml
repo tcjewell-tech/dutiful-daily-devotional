@@ -23,29 +23,19 @@
     <string name="action_undo">Undo</string>
     <string name="action_clear">Clear</string>
     <string name="content_unavailable">Content unavailable</string>
-    <string name="day_number">Day %1$d</string>
     <string name="detail_title">Reading</string>
     <string name="indicator_favorite">Favorite</string>
     <string name="indicator_note">Has a private note</string>
-
-    <!-- Traditions -->
-    <string name="tradition_christian">Christian</string>
-    <string name="tradition_jewish">Jewish</string>
-    <string name="tradition_muslim">Muslim</string>
-    <string name="tradition_humanist">Humanist</string>
 
     <!-- Onboarding -->
     <string name="onboarding_title">Dutiful Daily Devotional</string>
     <string name="onboarding_prompt">Choose the tradition for your daily reading. You can change it any time in Settings.</string>
     <string name="onboarding_offline_note">Works fully offline. Nothing you read or write here leaves your device.</string>
-    <string name="onboarding_continue">Continue</string>
 
     <!-- Today -->
-    <string name="today_reflection_heading">Reflection</string>
     <string name="today_study_action">Study this</string>
     <string name="today_add_favorite">Add to favorites</string>
     <string name="today_remove_favorite">Remove from favorites</string>
-    <string name="today_added_favorite">Added to favorites</string>
     <string name="today_note_saved">You have a private note on this reading.</string>
 
     <!-- Study -->

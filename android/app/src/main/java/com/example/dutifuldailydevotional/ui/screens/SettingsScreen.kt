@@ -258,7 +258,7 @@ private fun <T> ChoiceRow(
             onDismissRequest = { open = false },
             title = { Text(stringResource(title)) },
             text = {
-                Column(Modifier.selectableGroup()) {
+                Column(Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
                     options.forEachIndexed { index, option ->
                         Row(
                             Modifier

@@ -48,10 +48,11 @@ import java.time.LocalDate
  * and the date observer outlives rotation.
  */
 internal class AppDependencies private constructor(app: Context) {
-    val preferences: PreferencesRepository = SharedPreferencesRepository(app)
-    val userData: UserDataRepository = LocalUserDataRepository(app)
     val content: ContentRepository = AssetContentRepository(app)
-    val dateObserver = CurrentDateObserver(app)
+    val preferences: PreferencesRepository by lazy { SharedPreferencesRepository(app) }
+    private val userDataLazy = lazy<UserDataRepository> { LocalUserDataRepository(app) }
+    val userData: UserDataRepository by userDataLazy
+    val dateObserver by lazy { CurrentDateObserver(app) }
 
     companion object {
         @Volatile
@@ -63,7 +64,10 @@ internal class AppDependencies private constructor(app: Context) {
 
         internal fun resetForTesting() {
             synchronized(this) {
-                (instance?.userData as? LocalUserDataRepository)?.close()
+                val current = instance
+                if (current != null && current.userDataLazy.isInitialized()) {
+                    (current.userData as? LocalUserDataRepository)?.close()
+                }
                 instance = null
             }
         }
@@ -101,8 +105,14 @@ class AppViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    private val loadingArchive = MutableStateFlow(true)
+    val isLoadingArchive: StateFlow<Boolean> = loadingArchive.asStateFlow()
+
     val archiveCatalog: StateFlow<List<Devotional>> = tradition
-        .mapLatest { tradition -> tradition?.let { content.loadDevotionals(it) }.orEmpty() }
+        .onEach { loadingArchive.value = true }
+        .mapLatest { tradition ->
+            tradition?.let { content.loadDevotionals(it) }.orEmpty().also { loadingArchive.value = false }
+        }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val favoriteIds: StateFlow<Set<String>> = userData.favorites
@@ -111,7 +121,7 @@ class AppViewModel(
 
     /** Newest first, as the repository orders them. Ids resolve in any tradition, not only the current one. */
     val favoriteDevotionals: StateFlow<List<Devotional>> = userData.favorites
-        .mapLatest { records -> records.mapNotNull { content.loadById(it.devotionalId) } }
+        .mapLatest { records -> content.loadByIds(records.map { it.devotionalId }) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private class PendingNote(val text: String, val job: Job)

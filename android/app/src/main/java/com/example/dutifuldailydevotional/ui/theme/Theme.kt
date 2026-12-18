@@ -6,22 +6,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.example.dutifuldailydevotional.model.ReadingFont
 import com.example.dutifuldailydevotional.model.ReadingTextSize
 import com.example.dutifuldailydevotional.model.ThemeMode
-
-/** The reading choices in effect, for screens that size or space their own text (verse numbers, margins). */
-@Immutable
-data class ReadingStyle(val serif: Boolean = true, val textScale: Float = 1f)
-
-val LocalReadingStyle = staticCompositionLocalOf { ReadingStyle() }
 
 /** Whether [this] resolves to the dark palette right now. Also drives the system bar icon colors. */
 @Composable
@@ -59,7 +50,5 @@ fun DutifulTheme(
     }
     val scale = clampTextScale(readingTextSize.multiplier)
     val typography = remember(serifReading, scale) { dutifulTypography(serifReading, scale) }
-    CompositionLocalProvider(LocalReadingStyle provides ReadingStyle(serifReading, scale)) {
-        MaterialTheme(colorScheme = colors, typography = typography, content = content)
-    }
+    MaterialTheme(colorScheme = colors, typography = typography, content = content)
 }

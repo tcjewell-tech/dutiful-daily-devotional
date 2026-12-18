@@ -32,8 +32,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
-        // Until the manifest launches with the splash theme, nothing hands over to the app's window theme.
-        setTheme(R.style.Theme_DutifulDailyDevotional)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // Before Android 11 the keyboard only reports its height in this mode, and the note field needs it.

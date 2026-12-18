@@ -19,32 +19,29 @@ class WidgetContentMapperTest {
         width: Int,
         height: Int = 110,
         discreet: Boolean = false,
-        keyguard: Boolean = false,
         devotional: Devotional? = reading,
-    ) = WidgetContentMapper.map(devotional, discreet, keyguard, width, height, title, body)
+    ) = WidgetContentMapper.map(devotional, discreet, width, height, title, body)
 
-    @Test fun discreetShowsOnlyThemeOnBothHostsAtEverySize() {
-        for (keyguard in listOf(false, true)) {
-            for (width in listOf(0, 110, 219, 220, 530)) {
-                assertEquals(
-                    WidgetContent(WidgetLayoutKind.DISCREET, "Peace"),
-                    map(width, height = 300, discreet = true, keyguard = keyguard),
-                )
-            }
+    @Test fun discreetShowsOnlyThemeAtEverySize() {
+        for (width in listOf(0, 110, 219, 220, 530)) {
+            assertEquals(
+                WidgetContent(WidgetLayoutKind.DISCREET, "Peace"),
+                map(width, height = 300, discreet = true),
+            )
         }
     }
 
-    @Test fun compactOmitsPassageOnBothHosts() {
+    @Test fun compactOmitsPassage() {
         val expected = WidgetContent(WidgetLayoutKind.SMALL, "Peace", reference = "John 14:27")
         assertEquals(expected, map(110))
-        assertEquals(expected, map(219, keyguard = true))
+        assertEquals(expected, map(219))
         assertEquals(expected, map(530, height = 99))
     }
 
     @Test fun wideIncludesPassageAndReferenceWhenDiscreetIsOff() {
         val expected = WidgetContent(WidgetLayoutKind.MEDIUM, "Peace", "Private passage", "John 14:27")
         assertEquals(expected, map(220, height = 100))
-        assertEquals(expected, map(530, height = 300, keyguard = true))
+        assertEquals(expected, map(530, height = 300))
     }
 
     @Test fun unconfiguredUsesMultilineFieldForEntireNeutralPrompt() {
@@ -55,7 +52,7 @@ class WidgetContentMapperTest {
             )
             assertEquals(
                 WidgetContent(WidgetLayoutKind.DISCREET, "$title\n$body"),
-                map(220, discreet = discreet, keyguard = true, devotional = null),
+                map(220, discreet = discreet, devotional = null),
             )
         }
     }

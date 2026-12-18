@@ -51,14 +51,18 @@ All code is under `com.example.dutifuldailydevotional`.
 
 | Package | Responsibility |
 |---|---|
-| `model` | Plain data: `Tradition`, `Devotional`, source references and text models, `AppPreferences` (tradition, discreet widget, theme mode, dynamic color, reading font, text size, screen privacy), deep links. No Android framework types. |
-| `data.content` | Reads and parses the bundled JSON, caches parsed files in a bounded cache, and selects the entry for a date. |
-| `data.storage` | Private data. A SQLite database for favorites and notes, the note cipher, and the preferences store. |
-| `data.time` | Watches for the date changing (midnight, a clock change, a time zone change) while the app is visible. |
-| `ui.theme` | `DutifulTheme`, the color schemes, and the reading typography (section 5). |
-| root package | `MainActivity`, the Compose screens, and the widget provider. |
+| `model` | Plain data: `Tradition`, `Devotional`, `FavoriteRecord`, source references and text models, `AppPreferences` (tradition, discreet widget, theme mode, dynamic color, reading font, text size, screen privacy), deep links. No Android framework types. |
+| `data.content` | Reads and parses the bundled JSON, caches parsed catalogs and a bounded division LRU cache, and selects the entry for a date. |
+| `data.storage` | Private data. An encrypted SQLite database (`user_data.db`) for favorites and notes, `AndroidKeyStore` AES-GCM cipher, and the preferences store. |
+| `data.time` | Lifecycle-aware observer watching for local midnight, clock changes, and time zone changes while the app is visible. |
+| `widget` | Pure JVM-testable widget state mapper (`WidgetContentMapper`) deciding layout and discreet redaction. |
+| `ui` | `AppViewModel` and `AppDependencies` coordinating repositories, debounced note saves, and widget updates. |
+| `ui.navigation` | Type-safe pushed routes saved across rotation and process death, deep link handling, and adaptive bottom bar / navigation rail shell. |
+| `ui.screens` | Compose screens: Onboarding, Today, Devotional Detail, Study, Archive, Favorites, Settings, Need to talk?, and Sources & Privacy. |
+| `ui.theme` | `DutifulTheme`, color schemes, and reading typography (section 5). |
+| root package | `MainActivity` and `DevotionalWidget` (kept in the root package so launcher widgets survive app updates). |
 
-Dependencies point one way: screens depend on `data` and `model`; `data` depends on `model`; `model` depends on nothing. `ui.theme` takes plain parameters (a palette mode, two booleans and a scale), so it does not depend on the preferences model; the activity maps `AppPreferences` onto those parameters.
+Dependencies point one way: `ui` and `widget` depend on `data` and `model`; `data` depends on `model`; `model` depends on nothing. `ui.theme` reads `ThemeMode`, `ReadingFont`, and `ReadingTextSize` from `model` so `MainActivity` passes the preferences directly.
 
 ## 4. Offline and OPSEC model
 
@@ -81,7 +85,7 @@ Consequences for the code: links to phone numbers use the dialer (`ACTION_DIAL`,
 - **Key.** A 256-bit AES key is generated inside the `AndroidKeyStore` provider on first use and never leaves it; the app can ask the Keystore to encrypt and decrypt, but cannot read the key. On devices with hardware-backed keys, neither can someone with a copy of the app's files.
 - **Cipher.** `AES/GCM/NoPadding` with a 128-bit tag and the entry's `devotionalId` bound as Additional Authenticated Data (AAD), so a note that was altered or moved between rows fails to decrypt instead of showing changed text.
 - **Deletion.** The database turns on `PRAGMA secure_delete = ON`, runs `PRAGMA wal_checkpoint(TRUNCATE)` after individual deletes so zeroed pages are flushed out of WAL frames, and **Clear all private data** additionally runs `VACUUM`, re-checkpoints/truncates the WAL, and deletes the Android Keystore key alias so any flash remnants become cryptographically unreadable.
-- **Resilience.** Durable deletes (`setFavorite(..., false)`, `setNote(..., "")`) are always attempted against SQLite even if an earlier error triggered `isUsingInMemoryFallback`, and favorites continue persisting to SQLite even if the Keystore is unavailable. A single corrupted note row fails closed as empty without disabling persistence for the session.
+- **Resilience.** Durable deletes (`setFavorite(..., false)`, `setNote(..., "")`) are always attempted against SQLite even if an earlier error triggered `isUsingInMemoryFallback`, and favorites continue persisting to SQLite even if the Keystore is unavailable. Any edits made during a transient outage stay tracked as dirty until flushed durably on a subsequent successful write or cleared via **Clear all private data**, so the fallback warning never hides unpersisted edits. A single corrupted note row fails closed as empty without disabling persistence for the session.
 - **Backup and transfer.** `android:allowBackup="false"` and `res/xml/data_extraction_rules.xml` exclude every storage domain from cloud backup and device-to-device transfer. A Keystore key cannot be restored on another device in any case, so a backed-up note could never be read there.
 
 What this does not protect against: someone using the unlocked phone, or a rooted device running code as the app. Favorites and the chosen tradition are readable to anyone who can read the app's private files; on a non-rooted phone nobody else can.
@@ -111,13 +115,12 @@ Every text color has at least 4.5:1 contrast on every surface tone of its scheme
 
 **`Type.kt`** has `dutifulTypography(serifReading, textScale)`. The reading styles (`headline*`, `title*` and `bodyLarge`) take the chosen font family (system serif or sans-serif) and are multiplied by `textScale`. Labels and the smaller body styles stay sans-serif at their normal size, so navigation bars and buttons keep their layout at the largest reading size. Sizes stay in `sp`, so the system font size setting multiplies on top of the in-app text size. `textScale` is clamped to 0.85–1.5; the four in-app sizes are 0.9, 1.0, 1.15 and 1.3.
 
-**`Theme.kt`** has `DutifulTheme(paletteMode, useDynamicColor, serifReading, textScale)`:
+**`Theme.kt`** has `DutifulTheme(themeMode, useDynamicColor, readingFont, readingTextSize)`:
 
-- `paletteMode` is `SYSTEM`, `LIGHT` or `DARK`.
-- With `useDynamicColor` on and Android 12 or later, the scheme comes from the wallpaper (`dynamicLightColorScheme` / `dynamicDarkColorScheme`). Otherwise, and always on Android 8 to 11, the app's own scheme is used.
-- `LocalReadingStyle` exposes the font choice and scale to screens that size their own text, such as verse numbers.
+- `themeMode` is `ThemeMode.SYSTEM`, `LIGHT` or `DARK`.
+- With `useDynamicColor` on and Android 12 or later, the scheme comes from the wallpaper (`dynamicLightColorScheme` / `dynamicDarkColorScheme`), memoized across recompositions. Otherwise, and always on Android 8 to 11, the app's own scheme is used.
 
-**Window themes** (`res/values/themes.xml`, `res/values-night/themes.xml`): `Theme.DutifulDailyDevotional` gives the launch window the same background as the Compose surface, with transparent system bars for edge-to-edge drawing. `Theme.DutifulDailyDevotional.Splash` is the launch theme. The XML colors in `res/values/colors.xml` and `res/values-night/colors.xml` repeat the surface colors from `Color.kt`; keep the two in step, or the first frame flashes.
+**Window themes** (`res/values/themes.xml`, `res/values-night/themes.xml`): `Theme.DutifulDailyDevotional` gives the launch window the same background as the Compose surface, with transparent system bars for edge-to-edge drawing. `Theme.DutifulDailyDevotional.Splash` inherits `Theme.SplashScreen`, uses a dark icon backdrop in light mode for high foreground contrast, and hands off to `Theme.DutifulDailyDevotional`. The XML colors in `res/values/colors.xml` and `res/values-night/colors.xml` repeat the surface colors from `Color.kt`; keep the two in step, or the first frame flashes.
 
 ## 6. Widget
 
@@ -132,8 +135,8 @@ One widget provider, three layouts, chosen by the widget's size and the discreet
 
 - **View ids are a contract.** Every layout uses `widget_root` (tap target that opens the app) and `widget_theme`; `widget_reference` and `widget_passage` exist only in the layouts that show them. The discreet layout has no reference or passage view at all, so a mistake in the provider cannot make it show them.
 - **Sizes.** `res/xml/devotional_widget_info.xml` sets a 2x2 target size, lets the user resize both ways up to 530dp x 300dp, and allows the lock screen (`keyguard`) on devices that support lock screen widgets.
-- **Before a tradition is chosen**, the widget shows a neutral title and "Open the app to choose a tradition."
-- **Refresh.** The widget is redrawn when the tradition or the discreet setting changes and when the date changes, so the new day's entry appears at midnight. The 30-minute `updatePeriodMillis` remains as a fallback.
+- **Before a tradition is chosen**, wide widgets show a neutral title plus "Open the app to choose a tradition.", while compact widgets omit the title so the prompt fits cleanly in the discreet layout.
+- **Refresh.** Widget broadcasts (`onUpdate`, `onAppWidgetOptionsChanged`, and time/date actions) offload via `goAsync()` onto `Dispatchers.IO`, reuse the process-wide cached `AssetContentRepository`, and schedule an inexact non-waking `AlarmManager.set(AlarmManager.RTC, ...)` explicit broadcast (`<packageName>.action.MIDNIGHT_REFRESH`) cancelled cleanly in `onDisabled`. The 30-minute `updatePeriodMillis` remains as a fallback.
 - **Colors.** `drawable/widget_background.xml` and the `widget_*` colors have night variants, so the widget follows the system light or dark mode. It does not follow the in-app theme mode, because a widget is drawn by the launcher.
 
 ## 7. Launcher icon

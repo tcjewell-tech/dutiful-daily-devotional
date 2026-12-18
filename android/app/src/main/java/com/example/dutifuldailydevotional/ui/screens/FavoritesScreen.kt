@@ -17,6 +17,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +52,7 @@ fun FavoritesScreen(viewModel: AppViewModel, snackbarHostState: SnackbarHostStat
     }
     // A short list needs no search, and a hidden search must not keep filtering.
     val searchable = favorites.size > 3
+    LaunchedEffect(searchable) { if (!searchable) query = "" }
     val visible by remember(favorites, searchable) {
         derivedStateOf {
             val text = if (searchable) query.trim() else ""

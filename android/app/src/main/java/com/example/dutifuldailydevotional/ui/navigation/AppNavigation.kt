@@ -158,7 +158,9 @@ fun DutifulApp(viewModel: AppViewModel, pendingDeepLink: DeepLink?, onDeepLinkHa
         val wide = maxWidth >= WideLayoutMinWidth
         Row(Modifier.fillMaxSize()) {
             if (wide) {
-                NavigationRail {
+                NavigationRail(
+                    windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
+                ) {
                     AppTab.entries.forEach { item ->
                         NavigationRailItem(
                             selected = item == tab,

@@ -2,6 +2,7 @@
     <!-- Warm parchment. The Compose theme (ui/theme/Color.kt) uses the same surface and ink. -->
     <color name="app_background">#FFFBF6EC</color>
     <color name="splash_background">#FFFBF6EC</color>
+    <color name="splash_icon_background">#FF1B2732</color>
 
     <!-- Home screen widget -->
     <color name="widget_background">#FFFBF6EC</color>
