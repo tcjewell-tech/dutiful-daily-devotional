@@ -120,7 +120,7 @@ Every text color has at least 4.5:1 contrast on every surface tone of its scheme
 - `themeMode` is `ThemeMode.SYSTEM`, `LIGHT` or `DARK`.
 - With `useDynamicColor` on and Android 12 or later, the scheme comes from the wallpaper (`dynamicLightColorScheme` / `dynamicDarkColorScheme`), memoized across recompositions. Otherwise, and always on Android 8 to 11, the app's own scheme is used.
 
-**Window themes** (`res/values/themes.xml`, `res/values-night/themes.xml`): `Theme.DutifulDailyDevotional` gives the launch window the same background as the Compose surface, with transparent system bars for edge-to-edge drawing. `Theme.DutifulDailyDevotional.Splash` inherits `Theme.SplashScreen`, uses a dark icon backdrop in light mode for high foreground contrast, and hands off to `Theme.DutifulDailyDevotional`. The XML colors in `res/values/colors.xml` and `res/values-night/colors.xml` repeat the surface colors from `Color.kt`; keep the two in step, or the first frame flashes.
+**Window themes** (`res/values/themes.xml`, `res/values-night/themes.xml`): `Theme.DutifulDailyDevotional` gives the launch window the same background as the Compose surface, with transparent system bars for edge-to-edge drawing. `Theme.DutifulDailyDevotional.Splash` inherits `Theme.SplashScreen.IconBackground`, uses a dark icon backdrop in light mode for high foreground contrast, and hands off to `Theme.DutifulDailyDevotional`. The XML colors in `res/values/colors.xml` and `res/values-night/colors.xml` repeat the surface colors from `Color.kt`; keep the two in step, or the first frame flashes.
 
 ## 6. Widget
 

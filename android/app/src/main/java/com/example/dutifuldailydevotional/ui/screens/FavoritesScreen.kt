@@ -43,6 +43,10 @@ fun FavoritesScreen(viewModel: AppViewModel, snackbarHostState: SnackbarHostStat
     val removedMessage = stringResource(R.string.favorites_removed)
     val undoLabel = stringResource(R.string.action_undo)
 
+    // A short list needs no search, and a hidden search must not keep filtering even if cleared directly to empty.
+    val searchable = favorites.size > 3
+    LaunchedEffect(searchable) { if (!searchable) query = "" }
+
     if (favorites.isEmpty()) {
         Text(
             stringResource(R.string.favorites_empty),
@@ -50,9 +54,6 @@ fun FavoritesScreen(viewModel: AppViewModel, snackbarHostState: SnackbarHostStat
         )
         return
     }
-    // A short list needs no search, and a hidden search must not keep filtering.
-    val searchable = favorites.size > 3
-    LaunchedEffect(searchable) { if (!searchable) query = "" }
     val visible by remember(favorites, searchable) {
         derivedStateOf {
             val text = if (searchable) query.trim() else ""

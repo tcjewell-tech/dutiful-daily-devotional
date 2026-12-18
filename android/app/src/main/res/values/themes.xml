@@ -9,9 +9,9 @@
         <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">true</item>
     </style>
 
-    <!-- Launch theme (androidx.core:core-splashscreen). Its colors and Theme.SplashScreen both have night variants,
-         so this one definition serves light and dark. MainActivity.installSplashScreen() hands over to the app theme. -->
-    <style name="Theme.DutifulDailyDevotional.Splash" parent="Theme.SplashScreen">
+    <!-- Launch theme (androidx.core:core-splashscreen). Its colors and Theme.SplashScreen.IconBackground both have
+         night variants, so this one definition serves light and dark. MainActivity.installSplashScreen() hands over. -->
+    <style name="Theme.DutifulDailyDevotional.Splash" parent="Theme.SplashScreen.IconBackground">
         <item name="windowSplashScreenBackground">@color/splash_background</item>
         <item name="windowSplashScreenIconBackgroundColor">@color/splash_icon_background</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
