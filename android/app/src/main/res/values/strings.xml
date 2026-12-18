@@ -1,7 +1,115 @@
 <resources>
     <string name="app_name">Dutiful Daily Devotional</string>
     <string name="app_short_name">Dutiful Devotional</string>
+
+    <!-- Widget. The picker label and description stay neutral: nothing faith-identifying. -->
     <string name="widget_name">Daily Reflection</string>
     <string name="widget_description">Today\'s theme and passage.</string>
     <string name="widget_today">Today</string>
+    <string name="widget_placeholder_title">Daily reflection</string>
+    <string name="widget_placeholder_body">Open the app to choose a tradition.</string>
+    <string name="widget_preview_theme">Steadiness under pressure</string>
+
+    <!-- Tabs -->
+    <string name="tab_today">Today</string>
+    <string name="tab_archive">Archive</string>
+    <string name="tab_favorites">Favorites</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- Shared actions and states -->
+    <string name="action_back">Back</string>
+    <string name="action_share">Share</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_clear">Clear</string>
+    <string name="content_unavailable">Content unavailable</string>
+    <string name="day_number">Day %1$d</string>
+
+    <!-- Traditions -->
+    <string name="tradition_christian">Christian</string>
+    <string name="tradition_jewish">Jewish</string>
+    <string name="tradition_muslim">Muslim</string>
+    <string name="tradition_humanist">Humanist</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_title">Dutiful Daily Devotional</string>
+    <string name="onboarding_prompt">Choose the tradition for your daily reading. You can change it any time in Settings.</string>
+    <string name="onboarding_offline_note">Works fully offline. Nothing you read or write here leaves your device.</string>
+    <string name="onboarding_continue">Continue</string>
+
+    <!-- Today -->
+    <string name="today_reflection_heading">Reflection</string>
+    <string name="today_study_action">Study this</string>
+    <string name="today_add_favorite">Add to favorites</string>
+    <string name="today_remove_favorite">Remove from favorites</string>
+    <string name="today_added_favorite">Added to favorites</string>
+
+    <!-- Study -->
+    <string name="study_title">Study</string>
+    <string name="study_questions_heading">Questions for reflection</string>
+    <string name="study_note_heading">Private note</string>
+    <string name="study_note_label">Private note</string>
+    <string name="study_note_privacy">Stored only on this device. Never shown in the widget.</string>
+    <string name="study_context_heading">In context</string>
+    <string name="study_jump_to_passage">Jump to passage</string>
+    <string name="study_fallback_warning">The full text for this passage is not on this device, so only the passage is shown.</string>
+
+    <!-- Archive -->
+    <string name="archive_search_hint">Search themes, passages and references</string>
+    <string name="archive_empty">No readings match your search.</string>
+
+    <!-- Favorites -->
+    <string name="favorites_empty">No favorites yet. Tap the heart on any reading to keep it here.</string>
+    <string name="favorites_removed">Removed from favorites</string>
+
+    <!-- Settings -->
+    <string name="settings_tradition">Tradition</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_theme_mode">Theme mode</string>
+    <string name="theme_mode_system">Follow system</string>
+    <string name="theme_mode_light">Light</string>
+    <string name="theme_mode_dark">Dark</string>
+    <string name="settings_dynamic_color">Dynamic color</string>
+    <string name="settings_dynamic_color_summary">Use colors from your wallpaper.</string>
+    <string name="settings_dynamic_color_unavailable">Needs Android 12 or later.</string>
+    <string name="settings_reading_font">Reading font</string>
+    <string name="reading_font_serif">Serif</string>
+    <string name="reading_font_sans_serif">Sans serif</string>
+    <string name="settings_text_size">Text size</string>
+    <string name="text_size_small">Small</string>
+    <string name="text_size_default">Default</string>
+    <string name="text_size_large">Large</string>
+    <string name="text_size_extra_large">Extra large</string>
+    <string name="settings_privacy">Privacy &amp; OPSEC</string>
+    <string name="settings_discreet_widget">Discreet widget</string>
+    <string name="settings_discreet_widget_summary">The widget shows only today\'s theme: no passage, reference or tradition.</string>
+    <string name="settings_screen_privacy">Screen privacy</string>
+    <string name="settings_screen_privacy_summary">Hide in Recents and block screenshots.</string>
+    <string name="settings_clear_data">Clear all private data</string>
+    <string name="settings_clear_data_summary">Deletes your favorites and private notes from this device.</string>
+    <string name="clear_data_confirm_title">Clear all private data?</string>
+    <string name="clear_data_confirm_message">This permanently deletes every favorite and private note on this device. It cannot be undone.</string>
+    <string name="clear_data_confirm_action">Delete everything</string>
+    <string name="clear_data_done">Private data cleared</string>
+
+    <!-- Need to talk? Static and offline: the only action opens the dialer, and the user places the call. -->
+    <string name="talk_title">Need to talk?</string>
+    <string name="talk_intro">If you are struggling or thinking about harming yourself, you don\'t have to face it alone. Help is available 24 hours a day.</string>
+    <string name="talk_crisis_line_heading">Military/Veterans Crisis Line</string>
+    <string name="talk_call_action">Call 988, then press 1</string>
+    <string name="talk_text_line">Or text 838255.</string>
+    <string name="talk_chaplain_heading">Chaplain</string>
+    <string name="talk_chaplain_body">You can also talk with your unit chaplain, whatever your faith or none.</string>
+
+    <!-- Sources & Privacy -->
+    <string name="about_title">Sources &amp; Privacy</string>
+    <string name="about_privacy_heading">Privacy</string>
+    <string name="about_privacy_body">This app has no network access, no accounts, no analytics and no ads. Favorites and notes stay on this device and are excluded from backups. Notes are encrypted.</string>
+    <string name="about_sources_heading">Sources</string>
+    <string name="about_reflections_heading">Reflections</string>
+    <string name="about_reflections_body">Daily reflections and study questions are written for this app.</string>
+
+    <!-- Errors -->
+    <string name="error_no_dialer">No phone app is available. To reach the crisis line, dial 988 and press 1.</string>
+    <string name="error_no_share_target">No app is available to share with.</string>
 </resources>

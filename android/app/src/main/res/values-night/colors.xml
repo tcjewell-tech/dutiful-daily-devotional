@@ -1,5 +1,11 @@
 <resources>
-    <color name="widget_background">#FF22201E</color>
-    <color name="widget_text">#FFECE6DF</color>
-    <color name="widget_text_secondary">#FFB5AEA6</color>
+    <!-- Deep slate and charcoal with warm ivory ink. -->
+    <color name="app_background">#FF171A1D</color>
+    <color name="splash_background">#FF171A1D</color>
+
+    <color name="widget_background">#FF1D2125</color>
+    <color name="widget_stroke">#FF43484D</color>
+    <color name="widget_text">#FFEDE6D8</color>
+    <color name="widget_text_secondary">#FFC6C2B8</color>
+    <color name="widget_accent">#FFE2C481</color>
 </resources>
