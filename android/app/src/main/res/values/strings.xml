@@ -24,6 +24,9 @@
     <string name="action_clear">Clear</string>
     <string name="content_unavailable">Content unavailable</string>
     <string name="day_number">Day %1$d</string>
+    <string name="detail_title">Reading</string>
+    <string name="indicator_favorite">Favorite</string>
+    <string name="indicator_note">Has a private note</string>
 
     <!-- Traditions -->
     <string name="tradition_christian">Christian</string>
@@ -43,6 +46,7 @@
     <string name="today_add_favorite">Add to favorites</string>
     <string name="today_remove_favorite">Remove from favorites</string>
     <string name="today_added_favorite">Added to favorites</string>
+    <string name="today_note_saved">You have a private note on this reading.</string>
 
     <!-- Study -->
     <string name="study_title">Study</string>
@@ -53,6 +57,8 @@
     <string name="study_context_heading">In context</string>
     <string name="study_jump_to_passage">Jump to passage</string>
     <string name="study_fallback_warning">The full text for this passage is not on this device, so only the passage is shown.</string>
+    <string name="study_todays_passage">Today\'s passage</string>
+    <string name="study_storage_fallback">Private storage is unavailable right now. Notes and favorites are kept only until the app closes.</string>
 
     <!-- Archive -->
     <string name="archive_search_hint">Search themes, passages and references</string>
@@ -61,6 +67,8 @@
     <!-- Favorites -->
     <string name="favorites_empty">No favorites yet. Tap the heart on any reading to keep it here.</string>
     <string name="favorites_removed">Removed from favorites</string>
+    <string name="favorites_search_hint">Search favorites</string>
+    <string name="favorites_remove_action">Remove %1$s from favorites</string>
 
     <!-- Settings -->
     <string name="settings_tradition">Tradition</string>
@@ -91,6 +99,8 @@
     <string name="clear_data_confirm_message">This permanently deletes every favorite and private note on this device. It cannot be undone.</string>
     <string name="clear_data_confirm_action">Delete everything</string>
     <string name="clear_data_done">Private data cleared</string>
+    <string name="settings_support">Support</string>
+    <string name="settings_about">About</string>
 
     <!-- Need to talk? Static and offline: the only action opens the dialer, and the user places the call. -->
     <string name="talk_title">Need to talk?</string>
