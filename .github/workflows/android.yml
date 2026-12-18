@@ -28,7 +28,7 @@ jobs:
         run: |
           if [ -z "$PR_NUMBER" ]; then echo "android=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           FILES=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename')
-          if echo "$FILES" | grep -qE '^(android|scripts)/|^Shared/(Resources/Devotionals|TestFixtures)/|^DutifulDailyDevotional/Resources/Texts/|^\.github/workflows/android\.yml$'; then
+          if echo "$FILES" | grep -qE '^(android|scripts)/|^Shared/(Resources|TestFixtures)/|^DutifulDailyDevotional/Resources/Texts/|^\.github/workflows/android\.yml$'; then
             echo "android=true" >> "$GITHUB_OUTPUT"
           else
             echo "android=false" >> "$GITHUB_OUTPUT"
@@ -47,8 +47,10 @@ jobs:
       - name: Devotional references match the bundled texts
         run: python3 -I scripts/check_texts.py
 
-      # Fails on java.net, HttpURLConnection, okhttp, retrofit, ktor, volley, WebView, android.webkit, Socket and any
-      # http(s) address in .kt, .java and .xml under android/app/src/main. Only the Android XML namespaces are exempt.
+      # Fails on networking APIs (java.net, javax.net, Http(s)URLConnection, okhttp, retrofit, ktor, volley,
+      # WebView, android.webkit, Socket, DatagramChannel, DownloadManager, ConnectivityManager, HttpEngine, Cronet,
+      # androidx.browser, CustomTabs) and any http(s) address in .kt, .java and .xml under android/app/src/main.
+      # Only exact Android XML xmlns declarations are exempt.
       - name: No-network guard (sources)
         run: bash scripts/android-build.sh guard
 

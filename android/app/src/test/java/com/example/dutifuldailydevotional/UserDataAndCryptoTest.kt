@@ -31,23 +31,33 @@ class UserDataAndCryptoTest {
     // Exercise real authenticated payloads on the JVM with a disposable test-only key.
     private class TestCipher : NoteCipher {
         private val key = SecretKeySpec(ByteArray(32), "AES")
+        var resetCount = 0
 
-        override fun encrypt(plaintext: String): EncryptedPayload {
+        override fun encrypt(plaintext: String, associatedData: String): EncryptedPayload {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, key)
-            return EncryptedPayload(cipher.doFinal(plaintext.toByteArray()), cipher.iv)
+            if (associatedData.isNotEmpty()) cipher.updateAAD(associatedData.toByteArray(Charsets.UTF_8))
+            return EncryptedPayload(cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8)), cipher.iv)
         }
 
-        override fun decrypt(payload: EncryptedPayload): String {
+        override fun decrypt(payload: EncryptedPayload, associatedData: String): String {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, payload.iv))
+            if (associatedData.isNotEmpty()) cipher.updateAAD(associatedData.toByteArray(Charsets.UTF_8))
             return cipher.doFinal(payload.ciphertext).toString(Charsets.UTF_8)
+        }
+
+        override fun resetKey() {
+            resetCount++
         }
     }
 
     private object BrokenNoteCipher : NoteCipher {
-        override fun encrypt(plaintext: String): EncryptedPayload = throw GeneralSecurityException()
-        override fun decrypt(payload: EncryptedPayload): String = throw GeneralSecurityException()
+        override fun encrypt(plaintext: String, associatedData: String): EncryptedPayload =
+            throw GeneralSecurityException()
+
+        override fun decrypt(payload: EncryptedPayload, associatedData: String): String =
+            throw GeneralSecurityException()
     }
 
     private class MemoryStore : PrivateDataStore {
@@ -129,13 +139,24 @@ class UserDataAndCryptoTest {
     }
 
     @Test fun payloadEqualityIsByContentAndEachEncryptionUsesANewIv() {
-        val a = cipher.encrypt("journal")
+        val a = cipher.encrypt("journal", "christian-1")
         val b = EncryptedPayload(a.ciphertext.copyOf(), a.iv.copyOf())
         assertEquals(a, b)
         assertEquals(a.hashCode(), b.hashCode())
         assertNotEquals(a, b.copy(iv = byteArrayOf(1)))
         assertNotEquals(a, b.copy(ciphertext = byteArrayOf(1)))
-        assertFalse(a.iv.contentEquals(cipher.encrypt("journal").iv))
+        assertFalse(a.iv.contentEquals(cipher.encrypt("journal", "christian-1").iv))
+    }
+
+    @Test fun associatedDataMismatchFailsDecryption() {
+        val payload = cipher.encrypt("private note", "christian-1")
+        assertEquals("private note", cipher.decrypt(payload, "christian-1"))
+        try {
+            cipher.decrypt(payload, "jewish-1")
+            org.junit.Assert.fail("Expected AEAD failure for mismatched associatedData")
+        } catch (_: GeneralSecurityException) {
+            // Expected: ciphertext cannot be moved across devotional IDs.
+        }
     }
 
     @Test fun notesSurviveReopenAndOnlyEmptyTextDeletes() = runTest {
@@ -167,6 +188,7 @@ class UserDataAndCryptoTest {
         assertTrue(repo.notedIds.value.isEmpty())
         assertEquals("", repo.getNote("a"))
         assertTrue(store.favorites.isEmpty() && store.notes.isEmpty())
+        assertEquals(1, cipher.resetCount)
     }
 
     @Test fun migrationClearsOnlyAfterCommitAndNeverReplaysStaleData() = runTest {
@@ -200,7 +222,7 @@ class UserDataAndCryptoTest {
 
     @Test fun staleLegacyValuesStayHiddenEvenWhenCleanupFails() = runTest {
         store.migrated = true
-        store.notes["b"] = cipher.encrypt("latest")
+        store.notes["b"] = cipher.encrypt("latest", "b")
         val legacy = object : LegacyData {
             override fun read() = mapOf("favorite:a" to 17L, "note:b" to "obsolete")
             override fun clear() = throw IOException()
@@ -208,7 +230,10 @@ class UserDataAndCryptoTest {
         val repo = repository(legacy = legacy)
         assertEquals("latest", repo.getNote("b"))
         assertTrue(repo.favorites.value.isEmpty())
-        assertTrue(repo.isUsingInMemoryFallback.value)
+        assertFalse(repo.isUsingInMemoryFallback.value)
+        repo.setFavorite("c", true)
+        repo.setNote("c", "persisted")
+        assertTrue("c" in store.favorites && "c" in store.notes)
     }
 
     @Test fun encryptionFailurePreservesFavoritesAndAllowsSessionOnlyEdits() = runTest {
@@ -221,27 +246,42 @@ class UserDataAndCryptoTest {
         assertEquals("session", repo.getNote("a"))
         repo.setFavorite("b", true)
         assertEquals(listOf("b", "a"), repo.favorites.value.map { it.devotionalId })
+        assertTrue("b" in store.favorites)
         repo.setFavorite("a", false)
         repo.setNote("a", "")
+        assertFalse("a" in store.favorites)
         assertTrue(repo.notedIds.value.isEmpty())
         assertEquals("", repo.getNote("a"))
         repo.clearAllPrivateData()
         assertTrue(repo.favorites.value.isEmpty() && store.favorites.isEmpty())
     }
 
+    @Test fun durableDeletesReachDatabaseEvenAfterFallbackLatch() = runTest {
+        store.favorites["a"] = 10L
+        store.notes["a"] = cipher.encrypt("secret", "a")
+        val repo = repository(BrokenNoteCipher)
+        repo.setNote("a", "edited")
+        assertTrue(repo.isUsingInMemoryFallback.value)
+        repo.setFavorite("a", false)
+        repo.setNote("a", "")
+        assertFalse("a" in store.favorites)
+        assertFalse("a" in store.notes)
+    }
+
     @Test fun corruptedNoteDoesNotHideOtherRowsOrLeakUnauthenticatedText() = runTest {
-        store.notes["bad"] = cipher.encrypt("damaged").apply { ciphertext[0] = ciphertext[0].inc() }
-        store.notes["good"] = cipher.encrypt("untouched")
+        store.notes["bad"] = cipher.encrypt("damaged", "bad").apply { ciphertext[0] = ciphertext[0].inc() }
+        store.notes["good"] = cipher.encrypt("untouched", "good")
         val repo = repository()
         assertEquals("", repo.getNote("bad"))
-        assertTrue(repo.isUsingInMemoryFallback.value)
+        assertFalse(repo.isUsingInMemoryFallback.value)
         assertEquals("untouched", repo.getNote("good"))
         repo.setNote("bad", "replacement")
         assertEquals("replacement", repo.getNote("bad"))
+        assertEquals("replacement", cipher.decrypt(store.notes.getValue("bad"), "bad"))
     }
 
     @Test fun databaseFailureAfterLoadPreservesReadNotesAndReactiveState() = runTest {
-        store.notes["a"] = cipher.encrypt("first")
+        store.notes["a"] = cipher.encrypt("first", "a")
         val repo = repository()
         assertEquals("first", repo.getNote("a"))
         repo.setFavorite("a", true)

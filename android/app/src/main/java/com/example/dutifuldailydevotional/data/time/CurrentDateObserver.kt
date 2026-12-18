@@ -27,14 +27,15 @@ class CurrentDateObserver(
     private val date = MutableStateFlow(clock())
     val currentDate = date.asStateFlow()
 
-    private var startedOwner: LifecycleOwner? = null
+    private val activeOwners = linkedSetOf<LifecycleOwner>()
+    private var waiterOwner: LifecycleOwner? = null
     private var waiter: Job? = null
     private val receiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = refresh()
+        override fun onReceive(context: Context, intent: Intent) = refresh(forceRestartWaiter = true)
     }
 
     override fun onStart(owner: LifecycleOwner) {
-        if (startedOwner == null) {
+        if (activeOwners.isEmpty()) {
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_DATE_CHANGED)
                 addAction(Intent.ACTION_TIME_CHANGED)
@@ -42,33 +43,47 @@ class CurrentDateObserver(
             }
             ContextCompat.registerReceiver(app, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         }
-        startedOwner = owner
-        refresh()
+        activeOwners.add(owner)
+        refresh(forceRestartWaiter = waiterOwner == null || waiter?.isActive != true)
     }
 
-    override fun onResume(owner: LifecycleOwner) = refresh()
+    override fun onResume(owner: LifecycleOwner) = refresh(forceRestartWaiter = false)
 
-    private fun refresh() {
-        date.value = clock()
+    private fun refresh(forceRestartWaiter: Boolean) {
+        val updated = clock()
+        val dateChanged = date.value != updated
+        date.value = updated
+        if (!forceRestartWaiter && !dateChanged && waiter?.isActive == true) return
+        val host = activeOwners.lastOrNull() ?: return
         waiter?.cancel()
-        waiter = startedOwner?.lifecycleScope?.launch {
+        waiterOwner = host
+        waiter = host.lifecycleScope.launch {
             while (isActive) {
                 val now = nowMillis()
-                delay(DevotionalProvider.nextMidnightEpochMillis(now) - now.toInstant().toEpochMilli())
+                val delayMs = (DevotionalProvider.nextMidnightEpochMillis(now) - now.toInstant().toEpochMilli())
+                    .coerceAtLeast(100L) + 50L
+                delay(delayMs)
                 date.value = clock()
             }
         }
     }
 
     override fun onStop(owner: LifecycleOwner) {
-        waiter?.cancel()
-        waiter = null
-        if (startedOwner == null) return
-        startedOwner = null
-        try {
-            app.unregisterReceiver(receiver)
-        } catch (_: IllegalArgumentException) {
-            // Already unregistered.
+        if (!activeOwners.remove(owner)) return
+        if (activeOwners.isEmpty()) {
+            waiter?.cancel()
+            waiter = null
+            waiterOwner = null
+            try {
+                app.unregisterReceiver(receiver)
+            } catch (_: IllegalArgumentException) {
+                // Already unregistered.
+            }
+        } else if (waiterOwner == owner) {
+            waiter?.cancel()
+            waiter = null
+            waiterOwner = null
+            refresh(forceRestartWaiter = true)
         }
     }
 }

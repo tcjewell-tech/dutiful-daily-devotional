@@ -37,15 +37,15 @@ function Invoke-Texts {
 }
 
 function Invoke-Guard {
-    $banned = 'java\.net|HttpURLConnection|okhttp|retrofit|ktor|volley|WebView|android\.webkit|Socket|https?://'
+    $banned = 'java\.net|javax\.net|Https?URLConnection|okhttp|retrofit|ktor|volley|WebView|android\.webkit|Socket|DatagramChannel|DownloadManager|ConnectivityManager|HttpEngine|Cronet|androidx\.browser|CustomTabs|https?://'
     $source = Join-Path $root 'android\app\src\main'
     $hits = foreach ($file in Get-ChildItem $source -Recurse -File -Include *.kt, *.java, *.xml) {
         $number = 0
         foreach ($line in [IO.File]::ReadLines($file.FullName)) {
             $number++
-            # XML has to name the Android schema namespaces, so those are removed before the search. Nothing else is exempt.
+            # XML has to declare Android schema namespaces; strip only exact xmlns attributes before searching.
             $checked = if ($file.Extension -eq '.xml') {
-                $line -replace 'http://schemas\.android\.com/[A-Za-z0-9/_-]+', ''
+                $line -creplace 'xmlns:[A-Za-z0-9_-]+="http://schemas\.android\.com/(apk/res/android|apk/res-auto|tools|aapt)"', ''
             } else {
                 $line
             }
@@ -103,7 +103,7 @@ function Invoke-Build {
     Set-AndroidHome
     Push-Location (Join-Path $root 'android')
     try {
-        & .\gradlew.bat testDebugUnitTest lintDebug assembleDebug assembleRelease --no-daemon
+        & .\gradlew.bat testDebugUnitTest compileDebugAndroidTestKotlin lintDebug assembleDebug assembleRelease --no-daemon
         if ($LASTEXITCODE -ne 0) { throw 'The Gradle build failed.' }
     } finally {
         Pop-Location
@@ -112,9 +112,14 @@ function Invoke-Build {
 
 function Invoke-Permissions {
     Set-AndroidHome
-    $tools = Get-ChildItem (Join-Path $env:ANDROID_HOME 'build-tools') -Directory |
-        Sort-Object { [version]($_.Name -replace '[^0-9.].*$', '') } | Select-Object -Last 1
+    $buildToolsDir = Join-Path $env:ANDROID_HOME 'build-tools'
+    $tools = Get-ChildItem $buildToolsDir -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^\d+(\.\d+)+' } |
+        Sort-Object { [version]($_.Name -replace '[^0-9.].*$', '') } |
+        Select-Object -Last 1
+    if (-not $tools) { throw "No Android build-tools found in $buildToolsDir." }
     $aapt2 = Join-Path $tools.FullName 'aapt2.exe'
+    if (-not (Test-Path $aapt2)) { throw "aapt2.exe not found at $aapt2." }
     $bad = $false
     foreach ($variant in 'debug', 'release') {
         $apks = @(Get-ChildItem (Join-Path $root "android\app\build\outputs\apk\$variant") -Filter *.apk -ErrorAction SilentlyContinue)
@@ -124,9 +129,15 @@ function Invoke-Permissions {
             if ($LASTEXITCODE -ne 0) { throw "aapt2 could not read $($apk.Name)." }
             Write-Host $apk.Name
             $listed | ForEach-Object { Write-Host "    $_" }
-            # androidx adds one private permission of the app's own (DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION); it
-            # grants nothing. Anything else, INTERNET and ACCESS_NETWORK_STATE included, fails.
-            if ($listed | Where-Object { $_ -match 'uses-permission' -and $_ -notmatch "\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'" }) {
+            $pkgLine = $listed | Where-Object { $_ -match '^package:\s*([A-Za-z0-9_.]+)' } | Select-Object -First 1
+            if (-not $pkgLine -or $pkgLine -notmatch '^package:\s*([A-Za-z0-9_.]+)') {
+                throw "Could not parse package name from aapt2 output for $($apk.Name)."
+            }
+            $pkg = [regex]::Escape($Matches[1])
+            # androidx adds one private permission scoped to this package (DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION);
+            # it grants nothing. Any other uses-permission or uses-implied-permission fails.
+            $allowed = "^uses-permission:\s*name='$pkg\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'$"
+            if ($listed | Where-Object { $_ -match 'uses-(implied-)?permission' -and $_ -notmatch $allowed }) {
                 $bad = $true
             }
         }

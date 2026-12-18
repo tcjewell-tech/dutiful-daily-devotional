@@ -50,7 +50,7 @@ If the App Group is missing, the app still works but the widget keeps saying "Op
 
 The Android app has the same screens as the iPhone app: tradition picker, Today, Study with a private note, Archive, Favorites, Settings, Need to talk?, and Sources & Privacy. It also has:
 
-- **Encrypted private notes.** Notes and favorites are kept in a local SQLite database. Note text is encrypted with a key held in the Android Keystore, and the database overwrites deleted rows. Nothing is backed up or transferred to a new phone.
+- **Encrypted private notes.** Notes and favorites are kept in a local SQLite database. Note text is encrypted with AES-256-GCM (bound per entry via AAD) using a key held in the Android Keystore, and deletes use `PRAGMA secure_delete = ON` with WAL checkpoint truncation (plus `VACUUM` and Keystore key deletion on **Clear all private data**). Nothing is backed up or transferred to a new phone.
 - **No permissions.** The app requests none, so it cannot reach the network. CI inspects the debug and release APKs and fails if either requests one.
 - **Screen privacy.** An optional setting hides the app in Recents and blocks screenshots.
 - **Widgets that fit their size.** A small widget shows the theme and reference; a wide one adds the start of the passage. With **Discreet widget** on, every size shows only "Today" and the theme: no passage, reference or tradition. The widget is named "Daily Reflection" in the widget picker, and its picker preview is a fixed sample.
@@ -116,7 +116,7 @@ Sources: World English Bible from eBible.org (`eng-web` VPL, 66 books, no deuter
 
 ## Known limits
 
-- iPhone: if the private data store cannot open (for example, the device is full), the app keeps running with a temporary store, and favorites and notes made in that state are lost when the app quits.
+- iPhone and Android: if the private data store cannot open (for example, the device is full), or on Android if the Keystore is unavailable for notes, the app keeps running with a temporary in-memory store, and favorites or notes made in that fallback state are lost when the app quits.
 - iPhone: there is no app icon yet.
 - Android: lock screen widgets exist only on some devices (Android 16 tablets, and phones as makers add them). Where the lock screen can show the widget, turn on **Discreet widget**.
 - Android: the widget picker preview needs Android 12 or later; older versions show the app icon there.

@@ -37,6 +37,9 @@ class DevotionalRepositoryTest {
         assertSame(entries.first(), repo.loadToday(Tradition.CHRISTIAN, LocalDate.of(2028, 1, 1)))
         for (entry in entries) assertSame(entry, repo.byIdSync(entry.id))
         assertNull(repo.loadById("christian-271"))
+        assertNull(repo.byIdSync("christian-01"))
+        assertNull(repo.byIdSync("christian-+1"))
+        assertNull(repo.byIdSync("christian-1-extra"))
         assertEquals(4, attempts)
     }
 

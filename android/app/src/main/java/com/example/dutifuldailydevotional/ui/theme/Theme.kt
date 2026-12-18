@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 
 enum class ThemePaletteMode { SYSTEM, LIGHT, DARK }
@@ -40,7 +41,10 @@ fun DutifulTheme(
     val colors = when {
         useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
-            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            val configuration = LocalConfiguration.current
+            remember(context, dark, configuration) {
+                if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            }
         }
         dark -> DutifulDarkColors
         else -> DutifulLightColors

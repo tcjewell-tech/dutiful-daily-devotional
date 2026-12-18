@@ -60,7 +60,7 @@ class AssetContentRepository internal constructor(
         val parts = id.split('-')
         if (parts.size != 2) return null
         val tradition = Tradition.fromKey(parts[0]) ?: return null
-        val day = parts[1].toIntOrNull() ?: return null
+        val day = parts[1].toIntOrNull()?.takeIf { it > 0 && parts[1] == it.toString() } ?: return null
         return catalog(tradition)?.byDay?.get(day)
     }
 

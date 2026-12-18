@@ -6,6 +6,7 @@ import com.example.dutifuldailydevotional.model.TextDivision
 import com.example.dutifuldailydevotional.model.TextVerse
 import org.json.JSONException
 import org.json.JSONObject
+import java.io.BufferedReader
 import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -31,7 +32,7 @@ object LocalTextParser {
 
     fun divisionFromStream(input: InputStream, number: Int): TextDivision? {
         try {
-            JsonReader(InputStreamReader(input, Charsets.UTF_8)).use { reader ->
+            JsonReader(BufferedReader(InputStreamReader(input, Charsets.UTF_8), 8192)).use { reader ->
                 reader.beginObject()
                 while (reader.hasNext()) {
                     if (reader.nextName() != "divisions") {

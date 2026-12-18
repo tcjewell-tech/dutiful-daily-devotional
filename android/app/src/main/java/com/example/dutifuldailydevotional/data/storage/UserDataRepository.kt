@@ -1,7 +1,6 @@
 package com.example.dutifuldailydevotional.data.storage
 
 import android.content.Context
-import androidx.core.content.edit
 import com.example.dutifuldailydevotional.model.FavoriteRecord
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -14,6 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 interface UserDataRepository {
     val favorites: StateFlow<List<FavoriteRecord>>
@@ -34,7 +34,12 @@ private class LegacyPreferences(private val app: Context) : LegacyData {
     private val prefs by lazy { app.getSharedPreferences("user_data", Context.MODE_PRIVATE) }
 
     override fun read() = prefs.all
-    override fun clear() = prefs.edit(commit = true) { clear() }
+    override fun clear() {
+        if (!prefs.edit().clear().commit()) {
+            throw IOException("Failed to clear legacy preferences")
+        }
+        app.deleteSharedPreferences("user_data")
+    }
 }
 
 class LocalUserDataRepository internal constructor(
@@ -57,13 +62,23 @@ class LocalUserDataRepository internal constructor(
     override val notedIds = noteState.asStateFlow()
     override val isUsingInMemoryFallback = fallback.asStateFlow()
 
+    @Volatile
+    private var dbUnavailable = false
+
+    @Volatile
+    private var cipherUnavailable = false
+
     private val mutex = Mutex()
     private val fallbackFavorites = mutableMapOf<String, Long>()
     // Mirror only notes opened or edited this session. Never decrypt the whole journal at startup.
     private val fallbackNotes = mutableMapOf<String, String>()
 
+    private fun updateFallbackFlag() {
+        fallback.value = dbUnavailable || cipherUnavailable
+    }
+
     private val startup = CoroutineScope(ioDispatcher).launch {
-        val old = protect { legacy?.read() }.orEmpty()
+        val old = trySafe { legacy?.read() }.orEmpty()
         val oldFavorites = mutableMapOf<String, Long>()
         val oldNotes = mutableMapOf<String, String>()
         for ((key, value) in old) {
@@ -75,35 +90,66 @@ class LocalUserDataRepository internal constructor(
         }
         var imported: Boolean? = false
         if (old.isNotEmpty()) {
-            imported = protect {
-                store.migrateOnce {
-                    oldFavorites.forEach { (id, timestamp) -> store.setFavorite(id, timestamp) }
-                    oldNotes.forEach { (id, text) -> store.setNote(id, cipher.encrypt(text), now()) }
+            val encryptedLegacyNotes = if (oldNotes.isEmpty()) {
+                emptyMap()
+            } else {
+                tryCipher {
+                    oldNotes.mapValues { (id, text) -> cipher.encrypt(text, id) }
                 }
             }
+            if (encryptedLegacyNotes != null) {
+                imported = tryDb {
+                    store.migrateOnce {
+                        oldFavorites.forEach { (id, timestamp) -> store.setFavorite(id, timestamp) }
+                        encryptedLegacyNotes.forEach { (id, payload) -> store.setNote(id, payload, now()) }
+                    }
+                }
+            } else {
+                imported = null
+            }
             // A prior run may have committed and stopped before clearing the old preferences.
-            if (imported != null) protect { legacy?.clear() }
+            if (imported != null) {
+                trySafe { legacy?.clear() }
+            }
         }
-        val saved = protect { store.favorites() }.orEmpty()
-        val ids = protect { store.notedIds() }.orEmpty()
+        val saved = tryDb { store.favorites() }
+        val ids = tryDb { store.notedIds() }
         if (fallback.value && imported != false) {
             fallbackFavorites.putAll(oldFavorites)
             fallbackNotes.putAll(oldNotes)
         }
-        saved.forEach { fallbackFavorites[it.devotionalId] = it.createdAtMillis }
+        saved?.forEach { fallbackFavorites[it.devotionalId] = it.createdAtMillis }
         publishFavorites()
-        noteState.value = ids + fallbackNotes.keys
+        noteState.value = ids.orEmpty() + fallbackNotes.keys
     }
 
     internal suspend fun awaitLoaded() = startup.join()
 
-    private fun <T> protect(block: () -> T): T? = try {
+    private inline fun <T> trySafe(block: () -> T): T? = try {
         block()
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
-        // SQLite and Keystore providers can throw both checked and runtime exceptions.
-        fallback.value = true
+        null
+    }
+
+    private inline fun <T> tryDb(block: () -> T): T? = try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        dbUnavailable = true
+        updateFallbackFlag()
+        null
+    }
+
+    private inline fun <T> tryCipher(block: () -> T): T? = try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        cipherUnavailable = true
+        updateFallbackFlag()
         null
     }
 
@@ -119,37 +165,79 @@ class LocalUserDataRepository internal constructor(
 
     override suspend fun getNote(devotionalId: String): String = serialized {
         if (devotionalId !in noteState.value) return@serialized ""
-        // Even after a failed write, try to recover previously unopened rows when possible.
-        fallbackNotes[devotionalId] ?: protect {
-            store.note(devotionalId)?.let(cipher::decrypt)?.also { fallbackNotes[devotionalId] = it }
-        }.orEmpty()
+        fallbackNotes[devotionalId]?.let { return@serialized it }
+        val payload = tryDb { store.note(devotionalId) } ?: return@serialized ""
+        // Isolate a single corrupt row (e.g., bad GCM tag) without latching DB/cipher fallback.
+        val decrypted = trySafe { cipher.decrypt(payload, devotionalId) } ?: return@serialized ""
+        fallbackNotes[devotionalId] = decrypted
+        decrypted
     }
 
     override suspend fun setFavorite(devotionalId: String, favorite: Boolean) = serialized {
         val timestamp = if (favorite) now() else null
-        if (!fallback.value) protect { store.setFavorite(devotionalId, timestamp) }
+        try {
+            store.setFavorite(devotionalId, timestamp)
+            dbUnavailable = false
+            updateFallbackFlag()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            dbUnavailable = true
+            updateFallbackFlag()
+        }
         if (timestamp == null) fallbackFavorites.remove(devotionalId) else fallbackFavorites[devotionalId] = timestamp
         publishFavorites()
     }
 
     override suspend fun setNote(devotionalId: String, text: String) = serialized {
-        if (!fallback.value) protect {
-            val payload = if (text.isEmpty()) null else cipher.encrypt(text)
-            store.setNote(devotionalId, payload, now())
-        }
         if (text.isEmpty()) {
+            // Always attempt durable deletes regardless of fallback latch so deleted notes never resurrect.
+            try {
+                store.setNote(devotionalId, null, now())
+                dbUnavailable = false
+                updateFallbackFlag()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                dbUnavailable = true
+                updateFallbackFlag()
+            }
             fallbackNotes.remove(devotionalId)
             noteState.value -= devotionalId
-        } else {
-            fallbackNotes[devotionalId] = text
-            noteState.value += devotionalId
+            return@serialized
         }
+        val payload = try {
+            val encrypted = cipher.encrypt(text, devotionalId)
+            cipherUnavailable = false
+            encrypted
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            cipherUnavailable = true
+            updateFallbackFlag()
+            null
+        }
+        if (payload != null) {
+            try {
+                store.setNote(devotionalId, payload, now())
+                dbUnavailable = false
+                updateFallbackFlag()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                dbUnavailable = true
+                updateFallbackFlag()
+            }
+        }
+        fallbackNotes[devotionalId] = text
+        noteState.value += devotionalId
     }
 
     override suspend fun clearAllPrivateData() = serialized {
-        // Attempt both durable erases even if encryption or a previous DB operation failed.
-        protect { store.clear() }
-        protect { legacy?.clear() }
+        // Attempt durable store wipe, Keystore key deletion, and legacy cleanup independently.
+        tryDb { store.clear() }
+        trySafe { cipher.resetKey() }
+        trySafe { legacy?.clear() }
         fallbackFavorites.clear()
         fallbackNotes.clear()
         favoriteState.value = emptyList()

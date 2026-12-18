@@ -13,15 +13,25 @@ object DevotionalParser {
             emptyList()
         } else {
             val entries = root.getJSONArray("entries")
-            (0 until entries.length()).map { i ->
+            var sorted = true
+            var previousDay = Int.MIN_VALUE
+            val parsed = List(entries.length()) { i ->
                 val e = entries.getJSONObject(i)
+                val day = e.getInt("day")
+                if (day < previousDay) sorted = false
+                previousDay = day
                 val prompts = e.getJSONArray("studyPrompts")
                 Devotional(
-                    tradition, e.getInt("day"), e.getString("theme"), e.getString("reference"),
-                    e.getString("passageText"), e.getString("reflection"),
-                    (0 until prompts.length()).map(prompts::getString),
+                    tradition,
+                    day,
+                    e.getString("theme"),
+                    e.getString("reference"),
+                    e.getString("passageText"),
+                    e.getString("reflection"),
+                    List(prompts.length()) { j -> prompts.getString(j) },
                 )
-            }.sortedBy { it.day }
+            }
+            if (sorted) parsed else parsed.sortedBy { it.day }
         }
     } catch (e: JSONException) {
         emptyList()

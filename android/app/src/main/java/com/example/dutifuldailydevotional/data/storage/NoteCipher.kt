@@ -18,8 +18,9 @@ data class EncryptedPayload(val ciphertext: ByteArray, val iv: ByteArray) {
 }
 
 interface NoteCipher {
-    fun encrypt(plaintext: String): EncryptedPayload
-    fun decrypt(payload: EncryptedPayload): String
+    fun encrypt(plaintext: String, associatedData: String = ""): EncryptedPayload
+    fun decrypt(payload: EncryptedPayload, associatedData: String = ""): String
+    fun resetKey() {}
 }
 
 class AndroidKeyStoreCipher(private val keyAlias: String = DEFAULT_ALIAS) : NoteCipher {
@@ -29,10 +30,18 @@ class AndroidKeyStoreCipher(private val keyAlias: String = DEFAULT_ALIAS) : Note
         const val TRANSFORMATION = "AES/GCM/NoPadding"
     }
 
-    private val key: SecretKey by lazy {
-        synchronized(AndroidKeyStoreCipher::class.java) {
+    private val lock = Any()
+
+    @Volatile
+    private var cachedKey: SecretKey? = null
+
+    private fun getOrCreateKey(): SecretKey {
+        cachedKey?.let { return it }
+        return synchronized(lock) {
+            cachedKey?.let { return@synchronized it }
             val store = KeyStore.getInstance(PROVIDER).apply { load(null) }
-            store.getKey(keyAlias, null) as? SecretKey ?: KeyGenerator.getInstance(
+            val existing = store.getKey(keyAlias, null) as? SecretKey
+            val resolved = existing ?: KeyGenerator.getInstance(
                 KeyProperties.KEY_ALGORITHM_AES, PROVIDER,
             ).apply {
                 init(
@@ -44,18 +53,36 @@ class AndroidKeyStoreCipher(private val keyAlias: String = DEFAULT_ALIAS) : Note
                         .build(),
                 )
             }.generateKey()
+            cachedKey = resolved
+            resolved
         }
     }
 
-    override fun encrypt(plaintext: String): EncryptedPayload {
+    override fun encrypt(plaintext: String, associatedData: String): EncryptedPayload {
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        if (associatedData.isNotEmpty()) {
+            cipher.updateAAD(associatedData.toByteArray(Charsets.UTF_8))
+        }
         return EncryptedPayload(cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8)), cipher.iv)
     }
 
-    override fun decrypt(payload: EncryptedPayload): String {
+    override fun decrypt(payload: EncryptedPayload, associatedData: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, payload.iv))
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, payload.iv))
+        if (associatedData.isNotEmpty()) {
+            cipher.updateAAD(associatedData.toByteArray(Charsets.UTF_8))
+        }
         return cipher.doFinal(payload.ciphertext).toString(Charsets.UTF_8)
+    }
+
+    override fun resetKey() {
+        synchronized(lock) {
+            val store = KeyStore.getInstance(PROVIDER).apply { load(null) }
+            if (store.containsAlias(keyAlias)) {
+                store.deleteEntry(keyAlias)
+            }
+            cachedKey = null
+        }
     }
 }

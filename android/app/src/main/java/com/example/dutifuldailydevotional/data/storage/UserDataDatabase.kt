@@ -82,9 +82,14 @@ internal class UserDataDatabase(context: Context) :
         if (row.moveToFirst()) EncryptedPayload(row.getBlob(0), row.getBlob(1)) else null
     }
 
+    private fun checkpointTruncate(db: SQLiteDatabase) {
+        db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+    }
+
     override fun setFavorite(id: String, createdAt: Long?) {
         if (createdAt == null) {
             writableDatabase.delete("favorites", "devotional_id = ?", arrayOf(id))
+            checkpointTruncate(writableDatabase)
         } else {
             writableDatabase.replaceOrThrow("favorites", null, ContentValues().apply {
                 put("devotional_id", id)
@@ -96,6 +101,7 @@ internal class UserDataDatabase(context: Context) :
     override fun setNote(id: String, payload: EncryptedPayload?, updatedAt: Long) {
         if (payload == null) {
             writableDatabase.delete("journal_notes", "devotional_id = ?", arrayOf(id))
+            checkpointTruncate(writableDatabase)
         } else {
             writableDatabase.replaceOrThrow("journal_notes", null, ContentValues().apply {
                 put("devotional_id", id)
@@ -107,9 +113,13 @@ internal class UserDataDatabase(context: Context) :
     }
 
     override fun clear() {
-        writableDatabase.transaction {
+        val db = writableDatabase
+        db.transaction {
             delete("favorites", null, null)
             delete("journal_notes", null, null)
         }
+        checkpointTruncate(db)
+        db.execSQL("VACUUM")
+        checkpointTruncate(db)
     }
 }

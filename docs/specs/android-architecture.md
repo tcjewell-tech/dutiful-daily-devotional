@@ -65,8 +65,8 @@ Dependencies point one way: screens depend on `data` and `model`; `data` depends
 ### 4.1 No permissions, checked three ways
 
 1. **Manifest.** `AndroidManifest.xml` has no `<uses-permission>`. Without `INTERNET` the system refuses every socket the process tries to open.
-2. **Source guard.** CI and the local scripts search `.kt`, `.java` and `.xml` under `android/app/src/main` for `java.net`, `HttpURLConnection`, `okhttp`, `retrofit`, `ktor`, `volley`, `WebView`, `android.webkit`, `Socket`, and any `http://` or `https://` address. The only exemption is the Android XML namespace (`http://schemas.android.com/...`), which resource files must declare. The search ignores case.
-3. **Built-app guard.** After the build, `aapt2 dump permissions` runs on the debug APK and the release APK. Any `uses-permission` fails the build, `INTERNET` and `ACCESS_NETWORK_STATE` included. This catches a permission merged in from a library's manifest, which the source guard cannot see. One entry is allowed: `<applicationId>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, a private permission AndroidX defines for the app's own broadcast receivers. It grants access to nothing.
+2. **Source guard.** CI and the local scripts search `.kt`, `.java` and `.xml` under `android/app/src/main` for `java.net`, `javax.net`, `Http(s)URLConnection`, `okhttp`, `retrofit`, `ktor`, `volley`, `WebView`, `android.webkit`, `Socket`, `DatagramChannel`, `DownloadManager`, `ConnectivityManager`, `HttpEngine`, `Cronet`, `androidx.browser`, `CustomTabs`, and any `http://` or `https://` address. The only exemption is exact `xmlns:` declarations for standard Android XML schemas (`http://schemas.android.com/apk/res/android`, `apk/res-auto`, `tools`, `aapt`). The search ignores case.
+3. **Built-app guard.** After the build, `aapt2 dump permissions` runs on the debug APK and the release APK. Any `uses-permission` or `uses-implied-permission` fails the build, `INTERNET` and `ACCESS_NETWORK_STATE` included. This catches a permission merged in from a library's manifest, which the source guard cannot see. One entry is allowed: `<applicationId>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` scoped strictly to the APK's own package name, a private permission AndroidX defines for the app's own broadcast receivers. It grants access to nothing.
 
 Consequences for the code: links to phone numbers use the dialer (`ACTION_DIAL`, which needs no permission, and the user places the call); sharing uses the system share sheet; alarms, if used, must be inexact, because exact alarms need a permission.
 
@@ -79,8 +79,9 @@ Consequences for the code: links to phone numbers use the dialer (`ACTION_DIAL`,
 | Settings, including the chosen tradition | App-private preferences | App-private storage; not encrypted |
 
 - **Key.** A 256-bit AES key is generated inside the `AndroidKeyStore` provider on first use and never leaves it; the app can ask the Keystore to encrypt and decrypt, but cannot read the key. On devices with hardware-backed keys, neither can someone with a copy of the app's files.
-- **Cipher.** `AES/GCM/NoPadding` with a 128-bit tag. GCM authenticates as well as encrypts, so a note that was altered on disk fails to decrypt instead of showing changed text.
-- **Deletion.** The database turns on `PRAGMA secure_delete`, so SQLite overwrites deleted rows with zeros instead of leaving them in free pages. Clearing a note, removing a favorite and **Clear all private data** all rely on this.
+- **Cipher.** `AES/GCM/NoPadding` with a 128-bit tag and the entry's `devotionalId` bound as Additional Authenticated Data (AAD), so a note that was altered or moved between rows fails to decrypt instead of showing changed text.
+- **Deletion.** The database turns on `PRAGMA secure_delete = ON`, runs `PRAGMA wal_checkpoint(TRUNCATE)` after individual deletes so zeroed pages are flushed out of WAL frames, and **Clear all private data** additionally runs `VACUUM`, re-checkpoints/truncates the WAL, and deletes the Android Keystore key alias so any flash remnants become cryptographically unreadable.
+- **Resilience.** Durable deletes (`setFavorite(..., false)`, `setNote(..., "")`) are always attempted against SQLite even if an earlier error triggered `isUsingInMemoryFallback`, and favorites continue persisting to SQLite even if the Keystore is unavailable. A single corrupted note row fails closed as empty without disabling persistence for the session.
 - **Backup and transfer.** `android:allowBackup="false"` and `res/xml/data_extraction_rules.xml` exclude every storage domain from cloud backup and device-to-device transfer. A Keystore key cannot be restored on another device in any case, so a backed-up note could never be read there.
 
 What this does not protect against: someone using the unlocked phone, or a rooted device running code as the app. Favorites and the chosen tradition are readable to anyone who can read the app's private files; on a non-rooted phone nobody else can.
@@ -137,7 +138,7 @@ One widget provider, three layouts, chosen by the widget's size and the discreet
 
 ## 7. Launcher icon
 
-An adaptive icon (`res/mipmap-anydpi-v26/ic_launcher.xml` and `ic_launcher_round.xml`) made of three vector drawables:
+An adaptive icon (`res/mipmap-anydpi/ic_launcher.xml` and `ic_launcher_round.xml`) made of three vector drawables:
 
 - `ic_launcher_background`: a slate sky before dawn with a soft glow at the horizon.
 - `ic_launcher_foreground`: a sun rising over an open book, with rays laid out like compass points.
@@ -148,12 +149,12 @@ All artwork is inside the 66dp safe circle of the 108dp canvas, so no launcher m
 ## 8. Build variants, R8 and CI
 
 - **Debug** is unshrunk and debuggable. CI uploads it as an artifact and, on `main`, to Appetize when the `APPETIZE_API_TOKEN` secret is set (`APPETIZE_ANDROID_PUBLIC_KEY` keeps the link stable).
-- **Release** runs R8 with code shrinking, optimization and resource shrinking. The JSON is parsed field by field with `org.json`, not by reflection, so no keep rules are needed for the app's classes; add one to `proguard-rules.pro` only if reflection is introduced. The release APK built without a signing configuration is `app-release-unsigned.apk`.
+- **Release** runs R8 with code shrinking, optimization and resource shrinking. Catalog JSON is parsed field by field with `org.json`, and full source texts are streamed with `android.util.JsonReader` (skipping non-matching divisions so large works like `Letters.json` parse with minimal allocation), not by reflection, so no keep rules are needed for the app's classes; add one to `proguard-rules.pro` only if reflection is introduced. The release APK built without a signing configuration is `app-release-unsigned.apk`.
 - R8 changes what is in the APK, so CI builds the release variant and runs the permission check on it, not only on debug.
 
 `.github/workflows/android.yml`:
 
-1. `changes`: on a pull request, the build runs only if the PR touches `android/`, `scripts/`, `Shared/Resources/Devotionals/`, `Shared/TestFixtures/`, `DutifulDailyDevotional/Resources/Texts/` or the workflow file. Pushes to `main` and manual runs always build. A newer run on the same PR cancels the older one.
+1. `changes`: on a pull request, the build runs only if the PR touches `android/`, `scripts/`, `Shared/Resources/`, `Shared/TestFixtures/`, `DutifulDailyDevotional/Resources/Texts/` or the workflow file. Pushes to `main` and manual runs always build. A newer run on the same PR cancels the older one.
 2. `build-and-test`: text check (`scripts/check_texts.py`), source guard, Java 21 with the Gradle cache, then `./gradlew testDebugUnitTest compileDebugAndroidTestKotlin lintDebug assembleDebug assembleRelease`, then the built-app guard on both APKs.
 
 The two guards are the `guard` and `permissions` steps of `scripts/android-build.sh`, so CI and a local build apply the same rules. `scripts/android-build.ps1` is the Windows version; a change to a guard has to be made in both files.

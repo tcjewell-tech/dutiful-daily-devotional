@@ -31,14 +31,14 @@ texts() {
 }
 
 guard() {
-    local banned='java\.net|HttpURLConnection|okhttp|retrofit|ktor|volley|WebView|android\.webkit|Socket|https?://'
+    local banned='java\.net|javax\.net|Https?URLConnection|okhttp|retrofit|ktor|volley|WebView|android\.webkit|Socket|DatagramChannel|DownloadManager|ConnectivityManager|HttpEngine|Cronet|androidx\.browser|CustomTabs|https?://'
     local hits
     cd "$ROOT/android/app/src/main"
-    # XML has to name the Android schema namespaces, so those are removed before the search. Nothing else is exempt.
+    # XML has to declare Android schema namespaces; strip only exact xmlns attributes before searching.
     hits=$(
         grep -rniE "$banned" --include='*.kt' --include='*.java' . || true
         grep -rniE "$banned" --include='*.xml' . \
-            | sed -E 's#http://schemas\.android\.com/[A-Za-z0-9/_-]+##g' \
+            | sed -E 's#xmlns:[A-Za-z0-9_-]+="http://schemas\.android\.com/(apk/res/android|apk/res-auto|tools|aapt)"##g' \
             | grep -iE "$banned" || true
     )
     cd "$ROOT"
@@ -94,22 +94,25 @@ build() {
     find_java
     find_sdk
     cd "$ROOT/android"
-    ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease --no-daemon
+    ./gradlew testDebugUnitTest compileDebugAndroidTestKotlin lintDebug assembleDebug assembleRelease --no-daemon
     cd "$ROOT"
 }
 
 permissions() {
     find_sdk
-    local aapt2 apk listed bad=0
+    local aapt2 apk listed pkg allowed bad=0
     aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
     for apk in "$ROOT"/android/app/build/outputs/apk/debug/*.apk "$ROOT"/android/app/build/outputs/apk/release/*.apk; do
         [ -f "$apk" ] || fail "no APK at $apk. Run the build step first."
         listed=$("$aapt2" dump permissions "$apk")
         echo "${apk#"$ROOT"/}"
         echo "$listed" | sed 's/^/    /'
-        # androidx adds one private permission of the app's own (DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION); it grants
-        # nothing. Anything else, INTERNET and ACCESS_NETWORK_STATE included, fails.
-        if echo "$listed" | grep 'uses-permission' | grep -vq "\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'"; then
+        pkg=$(printf '%s\n' "$listed" | sed -n 's/^package:[[:space:]]*\([A-Za-z0-9_.]*\).*/\1/p' | head -n 1)
+        [ -n "$pkg" ] || fail "could not parse package name from aapt2 output for $apk."
+        # androidx adds one private permission scoped to this package (DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION);
+        # it grants nothing. Any other uses-permission or uses-implied-permission fails.
+        allowed="uses-permission: name='${pkg}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'"
+        if printf '%s\n' "$listed" | grep -E 'uses-(implied-)?permission' | grep -Fxv "$allowed" >/dev/null; then
             bad=1
         fi
     done
