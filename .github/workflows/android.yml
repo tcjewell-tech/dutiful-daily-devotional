@@ -1,36 +1,110 @@
 name: Android
 
+# Runs on main, by hand, and on PRs that touch the Android app, the shared content or the build scripts.
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+
+# A newer PR run cancels the older one; each push to main gets its own group, so main always finishes.
+concurrency:
+  group: android-${{ github.ref }}-${{ github.event_name == 'push' && github.run_id || 'pr' }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
-  build-and-test:
+  # Cheap gate, so this workflow reports on every PR (a skipped job counts as passing for required checks).
+  changes:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: android
+    permissions:
+      pull-requests: read
+    outputs:
+      android: ${{ steps.filter.outputs.android }}
+    steps:
+      - id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -z "$PR_NUMBER" ]; then echo "android=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          FILES=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename')
+          if echo "$FILES" | grep -qE '^(android|scripts)/|^Shared/(Resources/Devotionals|TestFixtures)/|^DutifulDailyDevotional/Resources/Texts/|^\.github/workflows/android\.yml$'; then
+            echo "android=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "android=false" >> "$GITHUB_OUTPUT"
+            echo "No Android, content or script files changed, so the Android build was skipped." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  build-and-test:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
+
+      - name: Devotional references match the bundled texts
+        run: python3 -I scripts/check_texts.py
+
+      # Fails on java.net, HttpURLConnection, okhttp, retrofit, ktor, volley, WebView, android.webkit, Socket and any
+      # http(s) address in .kt, .java and .xml under android/app/src/main. Only the Android XML namespaces are exempt.
+      - name: No-network guard (sources)
+        run: bash scripts/android-build.sh guard
 
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
+          cache: gradle
+          cache-dependency-path: |
+            android/*.gradle.kts
+            android/app/*.gradle.kts
+            android/gradle/wrapper/gradle-wrapper.properties
 
-      - name: No-network guard (sources)
+      - name: Unit tests, lint, debug and release builds
+        working-directory: android
+        run: ./gradlew testDebugUnitTest compileDebugAndroidTestKotlin lintDebug assembleDebug assembleRelease
+
+      # Both APKs, because the release build is shrunk and merged separately from debug.
+      - name: No-network guard (built apps request no permissions)
+        run: bash scripts/android-build.sh permissions
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          archive: false
+          retention-days: 30
+          if-no-files-found: error
+
+      # main only, so the stable Appetize link never shows an unmerged PR. PRs keep the APK artifact above.
+      - name: Upload to Appetize
+        if: github.ref == 'refs/heads/main'
+        env:
+          APPETIZE_API_TOKEN: ${{ secrets.APPETIZE_API_TOKEN }}
+          APPETIZE_ANDROID_PUBLIC_KEY: ${{ vars.APPETIZE_ANDROID_PUBLIC_KEY }}
         run: |
-          if grep -rnE 'java\.net|HttpURLConnection|okhttp|WebView|https?://' --include='*.kt' app/src/main; then
-            echo "Networking APIs or web URLs found in Kotlin sources." && exit 1
+          if [ -z "$APPETIZE_API_TOKEN" ]; then
+            echo "No APPETIZE_API_TOKEN secret; skipping Appetize upload."
+            exit 0
           fi
-
-      - name: Unit tests, lint and debug build
-        run: ./gradlew testDebugUnitTest lintDebug assembleDebug
-
-      - name: No-network guard (built app)
-        run: |
-          AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2
-          "$AAPT2" dump permissions app/build/outputs/apk/debug/app-debug.apk | tee permissions.txt
-          if grep -q 'android.permission.INTERNET' permissions.txt; then
-            echo "The app must not request INTERNET." && exit 1
-          fi
+          # Update the same app when its key is known, so the link never changes.
+          URL="https://api.appetize.io/v1/apps${APPETIZE_ANDROID_PUBLIC_KEY:+/$APPETIZE_ANDROID_PUBLIC_KEY}"
+          RESPONSE=$(curl -sS --fail-with-body -X POST "$URL" \
+            -H "X-API-KEY: $APPETIZE_API_TOKEN" \
+            -F "file=@android/app/build/outputs/apk/debug/app-debug.apk" \
+            -F "platform=android" \
+            --form-string "note=${GITHUB_SHA::7}")
+          KEY=$(echo "$RESPONSE" | jq -r '.publicKey')
+          [ -n "$KEY" ] && [ "$KEY" != null ] || { echo "Unexpected Appetize response: $RESPONSE"; exit 1; }
+          LINK="https://appetize.io/app/$KEY"
+          {
+            echo "### Try the Android app in your browser"
+            echo "$LINK (build ${GITHUB_SHA::7})"
+            if [ -z "$APPETIZE_ANDROID_PUBLIC_KEY" ]; then
+              echo
+              echo "First upload created a new Appetize app. Keep this link stable with:"
+              echo '`gh variable set APPETIZE_ANDROID_PUBLIC_KEY --body '"$KEY"'`'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

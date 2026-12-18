@@ -1,12 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 1800000 ms = 30 minutes, the shortest period Android allows. -->
+<!-- 1800000 ms = 30 minutes, the shortest period Android allows.
+     The picker preview is a fixed sample, so it never shows the user's tradition or reading. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:description="@string/widget_description"
     android:initialLayout="@layout/widget_devotional"
+    android:previewLayout="@layout/widget_devotional_preview"
     android:minWidth="110dp"
     android:minHeight="110dp"
     android:targetCellWidth="2"
     android:targetCellHeight="2"
+    android:maxResizeWidth="530dp"
+    android:maxResizeHeight="300dp"
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000"
-    android:widgetCategory="home_screen" />
+    android:widgetCategory="home_screen|keyguard"
+    tools:targetApi="s" />

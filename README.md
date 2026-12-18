@@ -1,12 +1,29 @@
 # Dutiful Daily Devotional
 
-An offline iOS daily reflection app and widget for U.S. service members of Christian, Jewish, Muslim and Humanist traditions. It contains no networking code.
+An offline daily reflection app and widget for U.S. service members of Christian, Jewish, Muslim and Humanist traditions, for iPhone and Android. Neither app contains networking code or requests network access.
 
 - Design: [docs/specs/2026-11-01-dutiful-daily-devotional-design.md](docs/specs/2026-11-01-dutiful-daily-devotional-design.md)
+- Android architecture: [docs/specs/android-architecture.md](docs/specs/android-architecture.md)
 - Build plan: [docs/plans/2026-11-17-dutiful-daily-devotional-mvp.md](docs/plans/2026-11-17-dutiful-daily-devotional-mvp.md)
 - Content review status: [docs/CONTENT_REVIEW.md](docs/CONTENT_REVIEW.md)
 
-## Building
+## Two apps, one set of content
+
+| | iPhone | Android |
+|---|---|---|
+| Code | `DutifulDailyDevotional/`, `DutifulDailyDevotionalWidget/`, `Shared/` | `android/` |
+| Built with | Swift, SwiftUI, WidgetKit | Kotlin, Jetpack Compose, Material 3 |
+| Oldest supported system | iOS 17 | Android 8.0 (API 26) |
+| CI | `.github/workflows/ios.yml` | `.github/workflows/android.yml` |
+
+The daily entries and the full source texts exist once, in the iOS folders, and both apps read the same files:
+
+- `Shared/Resources/Devotionals/<tradition>.json`: the daily entries.
+- `DutifulDailyDevotional/Resources/Texts/<source>/<work>.json`: the full chapters, surahs and sections for the Study view.
+
+The Android build packages those two folders as app assets (`android/app/build.gradle.kts`), so nothing is copied or kept in step by hand. Both apps use the same rule to pick the day's entry, checked against the same cases in `Shared/TestFixtures/`, so both phones show the same reading on the same date.
+
+## iPhone
 
 The Xcode project is generated from `project.yml`; it is not committed.
 
@@ -20,21 +37,7 @@ open DutifulDailyDevotional.xcodeproj
 
 **From Windows:** push the branch to GitHub. `.github/workflows/ios.yml` generates the project, refuses any networking code, builds, and runs the tests on a macOS runner.
 
-## Android version
-
-`android/` holds an Android app (Kotlin, Jetpack Compose, min Android 8.0) with the same features apart from the lock screen widget: tradition picker, Today, Study with a private note, Favorites, Archive, Settings, Need to talk?, and a home screen widget named "Daily Reflection". It reads the **same** content files as the iPhone app (`Shared/Resources/Devotionals/` and, once they exist, `DutifulDailyDevotional/Resources/Texts/`), so entries are written once, and it uses the same rule to pick the day's entry, so both phones show the same reading on the same date.
-
-It requests no permissions at all (no INTERNET). Favorites and notes are stored privately on the phone and excluded from backups. `.github/workflows/android.yml` runs the tests and lint, and fails if the built app ever asks for INTERNET.
-
-Build on Windows with Android Studio (open the `android` folder), or from a terminal:
-
-```bash
-cd android && ./gradlew testDebugUnitTest assembleDebug
-```
-
-Differences from iOS: Android has no lock screen widgets, so there is no discreet lock screen setting; the widget refreshes every 30 minutes, so it can lag up to half an hour after midnight; the app ID `com.example.dutifuldailydevotional` and the missing app icon must be replaced before Play Store release.
-
-## App Group and signing
+### App Group and signing
 
 The app and the widget share two settings (`selectedTradition`, `discreetLockScreen`) through the App Group `group.com.example.dutifuldailydevotional`. Before running on a device:
 
@@ -42,6 +45,55 @@ The app and the widget share two settings (`selectedTradition`, `discreetLockScr
 2. Set your development team in Xcode (Signing & Capabilities) for both targets, then check the App Group is ticked for both.
 
 If the App Group is missing, the app still works but the widget keeps saying "Open the app to choose a tradition."
+
+## Android
+
+The Android app has the same screens as the iPhone app: tradition picker, Today, Study with a private note, Archive, Favorites, Settings, Need to talk?, and Sources & Privacy. It also has:
+
+- **Encrypted private notes.** Notes and favorites are kept in a local SQLite database. Note text is encrypted with a key held in the Android Keystore, and the database overwrites deleted rows. Nothing is backed up or transferred to a new phone.
+- **No permissions.** The app requests none, so it cannot reach the network. CI inspects the debug and release APKs and fails if either requests one.
+- **Screen privacy.** An optional setting hides the app in Recents and blocks screenshots.
+- **Widgets that fit their size.** A small widget shows the theme and reference; a wide one adds the start of the passage. With **Discreet widget** on, every size shows only "Today" and the theme: no passage, reference or tradition. The widget is named "Daily Reflection" in the widget picker, and its picker preview is a fixed sample.
+- **A new reading at midnight.** The app and the widget change to the next day's entry when the date changes, without being reopened.
+- **Material 3 theme and reading type.** A warm parchment light theme and a slate dark theme, optional wallpaper colors (Android 12 and later), a serif or sans-serif reading font, and four text sizes that add to the system font size.
+- **Tablets and foldables.** Wide screens get a navigation rail in place of the bottom bar.
+- **Adaptive icon.** A sun rising over an open book, with a single-color version for themed icons (Android 13 and later). It uses no seal, insignia or religious symbol.
+
+[docs/specs/android-architecture.md](docs/specs/android-architecture.md) explains how each of these is built.
+
+### Building
+
+Install [Android Studio](https://developer.android.com/studio); it brings the Java runtime and the Android SDK that the build needs. Then, from the repository folder, on Windows:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\android-build.ps1
+```
+
+On macOS or Linux:
+
+```bash
+scripts/android-build.sh
+```
+
+Either script finds Android Studio's Java (or any Java 17 to 25) and the Android SDK, then runs the same checks as CI:
+
+1. `texts`: every devotional reference matches the bundled texts (skipped if Python is not installed).
+2. `guard`: no networking code or web addresses in `android/app/src/main`.
+3. `build`: unit tests, lint, and the debug and release APKs.
+4. `permissions`: neither APK requests a permission.
+
+A good run ends with `Neither APK requests a permission.` The debug app is then at `android/app/build/outputs/apk/debug/app-debug.apk`. To run only some steps, add their names to the end of the command, for example `guard permissions`.
+
+You can also open the `android` folder in Android Studio and press Run.
+
+### Before a Play Store release
+
+- Replace the placeholder app ID `com.example.dutifuldailydevotional` (`namespace` and `applicationId` in `android/app/build.gradle.kts`, and the Kotlin package). It cannot be changed after the first upload.
+- Add release signing. The release APK that CI builds is unsigned; keep the keystore and its passwords out of the repository.
+- Raise `versionCode` for every upload.
+- Finish the content review in [docs/CONTENT_REVIEW.md](docs/CONTENT_REVIEW.md).
+
+The full checklist, including the Play Console forms, is in [docs/specs/android-architecture.md](docs/specs/android-architecture.md#9-play-store-release-checklist).
 
 ## Editing daily entries
 
@@ -64,5 +116,7 @@ Sources: World English Bible from eBible.org (`eng-web` VPL, 66 books, no deuter
 
 ## Known limits
 
-- If the private data store cannot open (for example, the device is full), the app keeps running with a temporary store, and favorites and notes made in that state are lost when the app quits.
-- There is no app icon yet.
+- iPhone: if the private data store cannot open (for example, the device is full), the app keeps running with a temporary store, and favorites and notes made in that state are lost when the app quits.
+- iPhone: there is no app icon yet.
+- Android: lock screen widgets exist only on some devices (Android 16 tablets, and phones as makers add them). Where the lock screen can show the widget, turn on **Discreet widget**.
+- Android: the widget picker preview needs Android 12 or later; older versions show the app icon there.

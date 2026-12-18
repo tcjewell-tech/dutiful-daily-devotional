@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher foreground: a sun rising over an open book, its rays set out like compass points. Everything sits inside the 66dp safe circle of the 108dp canvas. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFE9C46A"
+        android:pathData="M67,57.7 L81,56 L67,54.3 Z M66.39,51.95 L70.63,49.11 L65.63,50.1 Z M64.18,47.8 L69.91,40.09 L62.2,45.82 Z M59.9,44.37 L60.89,39.37 L58.05,43.61 Z M55.7,43 L54,29 L52.3,43 Z M49.95,43.61 L47.11,39.37 L48.1,44.37 Z M45.8,45.82 L38.09,40.09 L43.82,47.8 Z M42.37,50.1 L37.37,49.11 L41.61,51.95 Z M41,54.3 L27,56 L41,57.7 Z" />
+    <path
+        android:fillColor="#FFE9C46A"
+        android:pathData="M44,56 A10,10 0 0 1 64,56 Z" />
+    <path
+        android:fillColor="#FFF6EFDD"
+        android:pathData="M53.2,63 C48,59.5 40,59.5 32.5,61.5 L32.5,77 C40,75 48,75 53.2,78.5 Z M54.8,63 C60,59.5 68,59.5 75.5,61.5 L75.5,77 C68,75 60,75 54.8,78.5 Z" />
+    <path
+        android:strokeColor="#FFB8AD95"
+        android:strokeWidth="0.9"
+        android:strokeLineCap="round"
+        android:pathData="M36.5,65.6 C41,64.3 46,64.5 50.2,66.6 M36.5,69.8 C41,68.5 46,68.7 50.2,70.8 M71.5,65.6 C67,64.3 62,64.5 57.8,66.6 M71.5,69.8 C67,68.5 62,68.7 57.8,70.8" />
+</vector>
