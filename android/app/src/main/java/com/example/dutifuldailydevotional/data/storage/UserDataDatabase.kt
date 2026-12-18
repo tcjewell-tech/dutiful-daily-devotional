@@ -16,6 +16,7 @@ internal interface PrivateDataStore {
     fun setFavorite(id: String, createdAt: Long?)
     fun setNote(id: String, payload: EncryptedPayload?, updatedAt: Long)
     fun clear()
+    fun close() {}
 }
 
 internal class UserDataDatabase(context: Context) :
@@ -121,5 +122,9 @@ internal class UserDataDatabase(context: Context) :
         checkpointTruncate(db)
         db.execSQL("VACUUM")
         checkpointTruncate(db)
+    }
+
+    override fun close() {
+        super<SQLiteOpenHelper>.close()
     }
 }

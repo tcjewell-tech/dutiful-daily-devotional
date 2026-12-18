@@ -1,6 +1,13 @@
 package com.example.dutifuldailydevotional
 
 import com.example.dutifuldailydevotional.data.content.AssetContentRepository
+import com.example.dutifuldailydevotional.data.content.DevotionalParser
+import com.example.dutifuldailydevotional.data.content.DevotionalProvider
+import com.example.dutifuldailydevotional.data.content.LocalTextParser
+import com.example.dutifuldailydevotional.model.SourceReference
+import com.example.dutifuldailydevotional.model.TextDivision
+import com.example.dutifuldailydevotional.model.TextVerse
+import com.example.dutifuldailydevotional.model.Tradition
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -73,9 +80,9 @@ class ContentTest {
     @Test fun missingAndDuplicateVersesCannotProduceAPartialPassage() {
         val ref = SourceReference("John", 14, 1..2)
         val verse = TextVerse(1, "One")
-        assertNull(LocalText.passageText(TextDivision(14, listOf(verse, verse)), ref))
-        assertNull(LocalText.passageText(TextDivision(14, emptyList()), ref.copy(verses = null)))
-        assertNull(LocalText.division("{", 1))
+        assertNull(LocalTextParser.passageText(TextDivision(14, listOf(verse, verse)), ref))
+        assertNull(LocalTextParser.passageText(TextDivision(14, emptyList()), ref.copy(verses = null)))
+        assertNull(LocalTextParser.division("{", 1))
     }
 
     @Test fun everyTraditionDecodesWithContiguousDaysAndSharedThemes() {
@@ -119,11 +126,11 @@ class ContentTest {
 
     @Test fun fullTextLookupUsesSharedFixture() {
         val json = File(repoRoot, "DutifulDailyDevotionalTests/Fixtures/Texts/web/John.json").readText()
-        val division = LocalText.division(json, 14)!!
+        val division = LocalTextParser.division(json, 14)!!
         assertEquals(listOf(26, 27, 28), division.verses.map { it.number })
-        val text = LocalText.passageText(division, SourceReference("John", 14, 27..28))!!
+        val text = LocalTextParser.passageText(division, SourceReference("John", 14, 27..28))!!
         assertTrue(text.startsWith("Peace I leave with you.") && text.endsWith("for the Father is greater than I."))
-        assertNull(LocalText.passageText(division, SourceReference("John", 14, 28..30)))
-        assertNull(LocalText.division(json, 15))
+        assertNull(LocalTextParser.passageText(division, SourceReference("John", 14, 28..30)))
+        assertNull(LocalTextParser.division(json, 15))
     }
 }

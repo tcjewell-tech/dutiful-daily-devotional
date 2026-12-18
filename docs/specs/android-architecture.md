@@ -138,7 +138,7 @@ One widget provider, three layouts, chosen by the widget's size and the discreet
 
 ## 7. Launcher icon
 
-An adaptive icon (`res/mipmap-anydpi/ic_launcher.xml` and `ic_launcher_round.xml`) made of three vector drawables:
+An adaptive icon (`res/mipmap/ic_launcher.xml` and `ic_launcher_round.xml`) made of three vector drawables:
 
 - `ic_launcher_background`: a slate sky before dawn with a soft glow at the horizon.
 - `ic_launcher_foreground`: a sun rising over an open book, with rays laid out like compass points.

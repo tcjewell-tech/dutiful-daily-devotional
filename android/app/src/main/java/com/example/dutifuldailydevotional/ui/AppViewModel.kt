@@ -60,6 +60,13 @@ internal class AppDependencies private constructor(app: Context) {
         fun get(context: Context): AppDependencies = instance ?: synchronized(this) {
             instance ?: AppDependencies(context.applicationContext).also { instance = it }
         }
+
+        internal fun resetForTesting() {
+            synchronized(this) {
+                (instance?.userData as? LocalUserDataRepository)?.close()
+                instance = null
+            }
+        }
     }
 }
 

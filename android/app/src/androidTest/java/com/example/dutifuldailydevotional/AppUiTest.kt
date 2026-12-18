@@ -46,6 +46,7 @@ class AppUiTest {
     @get:Rule(order = 0)
     val cleanStorage = object : ExternalResource() {
         override fun before() {
+            com.example.dutifuldailydevotional.ui.AppDependencies.resetForTesting()
             for (name in listOf("settings", "user_data")) {
                 check(context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit())
             }

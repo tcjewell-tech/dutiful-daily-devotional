@@ -1,7 +1,9 @@
 package com.example.dutifuldailydevotional
 
 import com.example.dutifuldailydevotional.data.content.AssetContentRepository
+import com.example.dutifuldailydevotional.data.content.DevotionalParser
 import com.example.dutifuldailydevotional.data.content.LocalTextParser
+import com.example.dutifuldailydevotional.model.Tradition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll

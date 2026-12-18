@@ -34,6 +34,9 @@ private class LegacyPreferences(private val app: Context) : LegacyData {
     private val prefs by lazy { app.getSharedPreferences("user_data", Context.MODE_PRIVATE) }
 
     override fun read() = prefs.all
+
+    // Intentionally avoid KTX edit(commit = true) because it discards commit()'s boolean return value.
+    @Suppress("UseKtx")
     override fun clear() {
         if (!prefs.edit().clear().commit()) {
             throw IOException("Failed to clear legacy preferences")
@@ -124,6 +127,10 @@ class LocalUserDataRepository internal constructor(
     }
 
     internal suspend fun awaitLoaded() = startup.join()
+
+    internal fun close() {
+        store.close()
+    }
 
     private inline fun <T> trySafe(block: () -> T): T? = try {
         block()
