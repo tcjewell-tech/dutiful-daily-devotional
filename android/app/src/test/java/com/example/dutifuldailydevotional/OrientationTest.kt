@@ -39,4 +39,13 @@ class OrientationTest {
         val titles = OrientationStep.all.map { it.title }
         assertEquals(titles.size, titles.toSet().size)
     }
+
+    @Test
+    fun stepsStartOnTodayAndCoverSosAndHelp() {
+        assertEquals(7, OrientationStep.all.size)
+        assertEquals(Tab.TODAY, OrientationStep.all.first().tab)
+        assertEquals(listOf(OrientationTarget.READING), OrientationStep.all.first().targets)
+        assertEquals(Tab.TODAY, OrientationStep.all.first { OrientationTarget.SOS in it.targets }.tab)
+        assertEquals(Tab.TODAY, OrientationStep.all.first { OrientationTarget.HELP in it.targets }.tab)
+    }
 }

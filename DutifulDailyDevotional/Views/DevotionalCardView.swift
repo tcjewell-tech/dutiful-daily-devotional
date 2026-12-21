@@ -39,6 +39,7 @@ struct FavoriteButton: View {
             } else {
                 context.insert(FavoriteMark(devotionalID: devotionalID))
             }
+            try? context.save()
         } label: {
             Label(isFavorite ? "Remove from favorites" : "Add to favorites",
                   systemImage: isFavorite ? "heart.fill" : "heart")

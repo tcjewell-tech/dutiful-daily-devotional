@@ -9,7 +9,10 @@ struct FavoritesView: View {
         NavigationStack {
             List(marks) { mark in
                 if let devotional = store.devotional(id: mark.devotionalID) {
-                    NavigationLink { DevotionalDetailView(devotional: devotional) } label: {
+                    NavigationLink {
+                        DevotionalDetailView(devotional: devotional)
+                            .navigationBarTitleDisplayMode(.inline)
+                    } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(devotional.theme).font(.headline)
                             Text(devotional.reference).font(.subheadline).foregroundStyle(.secondary)

@@ -4,26 +4,31 @@ import XCTest
 
 /// Replaces the slow UI test: Settings and Today share one `AppPreferences`, so a change must notify readers and persist.
 final class AppPreferencesTests: XCTestCase {
-    private var suiteName = ""
+    private var sharedSuiteName = ""
+    private var privateSuiteName = ""
     private var store = UserDefaults.standard
+    private var privateStore = UserDefaults.standard
 
     override func setUpWithError() throws {
-        suiteName = "AppPreferencesTests-\(UUID().uuidString)"
-        store = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        sharedSuiteName = "AppPreferencesTests-shared-\(UUID().uuidString)"
+        privateSuiteName = "AppPreferencesTests-private-\(UUID().uuidString)"
+        store = try XCTUnwrap(UserDefaults(suiteName: sharedSuiteName))
+        privateStore = try XCTUnwrap(UserDefaults(suiteName: privateSuiteName))
     }
 
     override func tearDown() {
-        store.removePersistentDomain(forName: suiteName)
+        store.removePersistentDomain(forName: sharedSuiteName)
+        privateStore.removePersistentDomain(forName: privateSuiteName)
     }
 
     func testFreshStoreHasNoTraditionAndDiscreetOn() {
-        let preferences = AppPreferences(store: store)
+        let preferences = AppPreferences(store: store, privateStore: privateStore)
         XCTAssertNil(preferences.selectedTradition)
         XCTAssertTrue(preferences.discreetLockScreen)
     }
 
     func testChangingTraditionNotifiesReadersAndPersists() {
-        let preferences = AppPreferences(store: store)
+        let preferences = AppPreferences(store: store, privateStore: privateStore)
         preferences.selectedTradition = .christian
 
         // What a view's body does: read the value inside observation tracking.
@@ -35,25 +40,34 @@ final class AppPreferencesTests: XCTestCase {
         wait(for: [notified], timeout: 1)
         XCTAssertEqual(preferences.selectedTradition, .jewish)
         XCTAssertEqual(store.string(forKey: UserPreferences.selectedTraditionKey), "jewish")
-        XCTAssertEqual(AppPreferences(store: store).selectedTradition, .jewish, "a relaunch would lose the choice")
+        XCTAssertEqual(AppPreferences(store: store, privateStore: privateStore).selectedTradition, .jewish, "a relaunch would lose the choice")
     }
 
     func testDiscreetLockScreenPersists() {
-        let preferences = AppPreferences(store: store)
+        let preferences = AppPreferences(store: store, privateStore: privateStore)
         preferences.discreetLockScreen = false
         XCTAssertEqual(store.object(forKey: UserPreferences.discreetLockScreenKey) as? Bool, false)
-        XCTAssertFalse(AppPreferences(store: store).discreetLockScreen)
+        XCTAssertFalse(AppPreferences(store: store, privateStore: privateStore).discreetLockScreen)
     }
 
-    func testOrientationShowsOnceThenStaysDismissed() {
-        let preferences = AppPreferences(store: store)
+    func testOrientationShowsOnceStaysDismissedAndStaysOutOfAppGroup() {
+        let preferences = AppPreferences(store: store, privateStore: privateStore)
         XCTAssertFalse(preferences.hasSeenOrientation, "a new user must get the walkthrough")
         preferences.hasSeenOrientation = true
-        XCTAssertTrue(AppPreferences(store: store).hasSeenOrientation, "a relaunch would show it again")
+        XCTAssertTrue(AppPreferences(store: store, privateStore: privateStore).hasSeenOrientation, "a relaunch would show it again")
+        XCTAssertNil(store.object(forKey: AppPreferences.hasSeenOrientationKey), "app-only state must not write to App Group defaults")
+    }
+
+    func testOrientationMigratesOutOfSharedStoreOnce() {
+        store.set(true, forKey: AppPreferences.hasSeenOrientationKey)
+        let preferences = AppPreferences(store: store, privateStore: privateStore)
+        XCTAssertTrue(preferences.hasSeenOrientation)
+        XCTAssertNil(store.object(forKey: AppPreferences.hasSeenOrientationKey))
+        XCTAssertTrue(privateStore.bool(forKey: AppPreferences.hasSeenOrientationKey))
     }
 
     func testUnknownStoredTraditionReadsAsNone() {
         store.set("unknown", forKey: UserPreferences.selectedTraditionKey)
-        XCTAssertNil(AppPreferences(store: store).selectedTradition)
+        XCTAssertNil(AppPreferences(store: store, privateStore: privateStore).selectedTradition)
     }
 }

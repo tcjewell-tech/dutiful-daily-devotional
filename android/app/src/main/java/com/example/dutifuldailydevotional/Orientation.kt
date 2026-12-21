@@ -4,18 +4,24 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -30,6 +36,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -145,26 +152,41 @@ internal fun OrientationOverlay(state: OrientationState, onStep: (Tab) -> Unit, 
 
         // The card goes on whichever side of the spotlight has more room.
         val cardBelow = hole != null && hole.center.y < size.height / 2
-        val arrowX = with(density) { (hole?.center?.x ?: 0f).toDp() }.coerceIn(40.dp, maxWidth - 40.dp)
-        // Capped so a very tall spotlight can't push the card off the screen.
+        val maxArrowX = maxOf(40.dp, maxWidth - 40.dp)
+        val arrowX = with(density) { (hole?.center?.x ?: 0f).toDp() }.coerceIn(40.dp, maxArrowX)
+        // Capped so a very tall spotlight can't push the card off the screen; system bar insets keep
+        // the card clear of the status/navigation bars even in landscape or at large font scales.
         val screenHeight = maxHeight
         val cap = screenHeight * 0.55f
+        val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         Column(Modifier.fillMaxSize()) {
             if (hole != null && cardBelow) {
-                Spacer(Modifier.height(minOf(with(density) { hole.bottom.toDp() } + 4.dp, cap)))
+                val topSpace = maxOf(topInset + 8.dp, minOf(with(density) { hole.bottom.toDp() } + 4.dp, cap))
+                Spacer(Modifier.height(topSpace))
                 Arrow(up = true, centerX = arrowX, color = cardColor)
-                Card(step, index, steps.size, cardColor, onNext = { index++ }, finish = finish)
+                Card(
+                    step, index, steps.size, cardColor, onNext = { index++ }, finish = finish,
+                    modifier = Modifier.weight(1f, fill = false).padding(bottom = bottomInset + 12.dp),
+                )
             } else {
-                Spacer(Modifier.weight(1f))
                 if (hole != null) {
-                    Card(step, index, steps.size, cardColor, onNext = { index++ }, finish = finish)
+                    val bottomSpace = maxOf(bottomInset + 8.dp, minOf(screenHeight - with(density) { hole.top.toDp() } + 4.dp, cap))
+                    Box(
+                        Modifier.weight(1f).fillMaxWidth().padding(top = topInset + 12.dp),
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        Card(step, index, steps.size, cardColor, onNext = { index++ }, finish = finish)
+                    }
                     Arrow(up = false, centerX = arrowX, color = cardColor)
-                    Spacer(Modifier.height(minOf(screenHeight - with(density) { hole.top.toDp() } + 4.dp, cap)))
+                    Spacer(Modifier.height(bottomSpace))
                 } else {
-                    Card(
-                        step, index, steps.size, cardColor, onNext = { index++ }, finish = finish,
-                        modifier = Modifier.navigationBarsPadding().padding(bottom = 96.dp),
-                    )
+                    Box(
+                        Modifier.weight(1f).fillMaxWidth().padding(top = topInset + 12.dp, bottom = bottomInset + 96.dp),
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        Card(step, index, steps.size, cardColor, onNext = { index++ }, finish = finish)
+                    }
                 }
             }
         }
@@ -202,7 +224,10 @@ private fun Card(
         shape = RoundedCornerShape(16.dp),
         modifier = modifier.padding(horizontal = 16.dp).fillMaxWidth(),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Text(step.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
             Text(step.text)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

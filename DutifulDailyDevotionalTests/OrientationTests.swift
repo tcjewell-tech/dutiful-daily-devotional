@@ -21,9 +21,29 @@ final class OrientationTests: XCTestCase {
         XCTAssertEqual(hole, CGRect(x: 0, y: 710, width: 400, height: 90))
     }
 
+    func testSpotlightAdjustsForOverlayOrigin() {
+        let frames: [OrientationTarget: CGRect] = [.help: CGRect(x: 30, y: 120, width: 40, height: 40)]
+        let hole = OrientationStep.spotlight(
+            for: .help,
+            frames: frames,
+            size: size,
+            origin: CGPoint(x: 10, y: 20),
+            bottomInset: 34
+        )
+        XCTAssertEqual(hole, CGRect(x: 14, y: 94, width: 52, height: 52))
+    }
+
     func testEveryStepHasAUniqueTitle() {
         // Help uses the title as each row's identity.
         let titles = OrientationStep.all.map(\.title)
         XCTAssertEqual(Set(titles).count, titles.count)
+    }
+
+    func testStepsStartOnTodayAndCoverSosAndHelp() {
+        XCTAssertEqual(OrientationStep.all.count, 7)
+        XCTAssertEqual(OrientationStep.all.first?.tab, .today)
+        XCTAssertEqual(OrientationStep.all.first?.target, .reading)
+        XCTAssertEqual(OrientationStep.all.first { $0.target == .sos }?.tab, .today)
+        XCTAssertEqual(OrientationStep.all.first { $0.target == .help }?.tab, .today)
     }
 }

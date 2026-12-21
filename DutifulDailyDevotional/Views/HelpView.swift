@@ -2,15 +2,20 @@ import SwiftUI
 
 /// The ? and SOS buttons at the top of each tab.
 struct SupportToolbar: ToolbarContent {
+    /// Only Today tracks walkthrough targets so inactive tabs cannot overwrite them.
+    var trackTargets = false
+
     var body: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             NavigationLink { HelpView() } label: {
-                Label("Help", systemImage: "questionmark.circle").orientationTarget(.help)
+                Label("Help", systemImage: "questionmark.circle")
+                    .orientationTarget(.help, enabled: trackTargets)
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
             NavigationLink { NeedToTalkView() } label: {
-                Text("SOS").fontWeight(.bold).foregroundStyle(.red).orientationTarget(.sos)
+                Text("SOS").fontWeight(.bold).foregroundStyle(.red)
+                    .orientationTarget(.sos, enabled: trackTargets)
             }
             .accessibilityHint("Crisis and support lines")
         }
