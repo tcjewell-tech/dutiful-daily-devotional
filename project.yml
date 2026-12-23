@@ -40,6 +40,7 @@ targets:
       path: DutifulDailyDevotional/DutifulDailyDevotional.entitlements
       properties:
         com.apple.security.application-groups: [group.com.example.dutifuldailydevotional]
+        com.apple.developer.default-data-protection: NSFileProtectionComplete
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.dutifuldailydevotional

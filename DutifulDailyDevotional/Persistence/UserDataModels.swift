@@ -25,3 +25,46 @@ final class JournalNote {
         self.updatedAt = updatedAt
     }
 }
+
+/// Persists journal notes cleanly: updates in place, removes empty notes (matching Android), and saves.
+enum JournalStore {
+    @discardableResult
+    static func save(
+        text: String,
+        for devotionalID: String,
+        existing: JournalNote? = nil,
+        in context: ModelContext
+    ) -> JournalNote? {
+        let current: JournalNote?
+        if let existing {
+            current = existing
+        } else {
+            let descriptor = FetchDescriptor<JournalNote>(
+                predicate: #Predicate<JournalNote> { $0.devotionalID == devotionalID }
+            )
+            current = (try? context.fetch(descriptor))?.first
+        }
+
+        if text.isEmpty {
+            if let current {
+                context.delete(current)
+                try? context.save()
+            }
+            return nil
+        }
+
+        if let current {
+            if current.text != text {
+                current.text = text
+                current.updatedAt = .now
+                try? context.save()
+            }
+            return current
+        }
+
+        let created = JournalNote(devotionalID: devotionalID, text: text)
+        context.insert(created)
+        try? context.save()
+        return created
+    }
+}

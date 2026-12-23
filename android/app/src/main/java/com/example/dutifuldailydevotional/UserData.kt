@@ -1,30 +1,37 @@
 package com.example.dutifuldailydevotional
 
 import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
 
 /**
  * App-private storage (excluded from backup and device transfer in the manifest).
  * The widget reads only the selected tradition, never favorites or notes.
  */
-class UserData(context: Context) {
-    private val settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-    private val data = context.getSharedPreferences("user_data", Context.MODE_PRIVATE)
+class UserData internal constructor(
+    private val settings: SharedPreferences,
+    private val data: SharedPreferences,
+) {
+    constructor(context: Context) : this(
+        settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE),
+        data = context.getSharedPreferences("user_data", Context.MODE_PRIVATE),
+    )
 
     var tradition: Tradition?
         get() = Tradition.fromKey(settings.getString(KEY_TRADITION, null))
-        set(value) = settings.edit().putString(KEY_TRADITION, value?.key).apply()
+        set(value) = settings.edit { putString(KEY_TRADITION, value?.key) }
 
     /** Setting it back to false replays the walkthrough. */
     var hasSeenOrientation: Boolean
-        get() = settings.getBoolean("hasSeenOrientation", false)
-        set(value) = settings.edit().putBoolean("hasSeenOrientation", value).apply()
+        get() = settings.getBoolean(KEY_HAS_SEEN_ORIENTATION, false)
+        set(value) = settings.edit { putBoolean(KEY_HAS_SEEN_ORIENTATION, value) }
 
     fun isFavorite(id: String): Boolean = data.contains(FAVORITE + id)
 
     fun setFavorite(id: String, favorite: Boolean) {
-        val editor = data.edit()
-        if (favorite) editor.putLong(FAVORITE + id, System.currentTimeMillis()) else editor.remove(FAVORITE + id)
-        editor.apply()
+        data.edit {
+            if (favorite) putLong(FAVORITE + id, System.currentTimeMillis()) else remove(FAVORITE + id)
+        }
     }
 
     /** Favorite ids, newest first. */
@@ -36,13 +43,14 @@ class UserData(context: Context) {
     fun note(id: String): String = data.getString(NOTE + id, "") ?: ""
 
     fun setNote(id: String, text: String) {
-        val editor = data.edit()
-        if (text.isEmpty()) editor.remove(NOTE + id) else editor.putString(NOTE + id, text)
-        editor.apply()
+        data.edit {
+            if (text.isEmpty()) remove(NOTE + id) else putString(NOTE + id, text)
+        }
     }
 
     private companion object {
         const val KEY_TRADITION = "selectedTradition"
+        const val KEY_HAS_SEEN_ORIENTATION = "hasSeenOrientation"
         const val FAVORITE = "favorite:"
         const val NOTE = "note:"
     }

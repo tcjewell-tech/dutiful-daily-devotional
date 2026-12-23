@@ -30,10 +30,11 @@ struct RootView: View {
                 // scrolled to the top, so the spotlight lands on what is actually showing.
                 .id(preferences.hasSeenOrientation)
                 .environment(preferences)
-                .environment(orientationFrames)
+                .environment(preferences.hasSeenOrientation ? nil : orientationFrames)
+                .accessibilityHidden(!preferences.hasSeenOrientation)
                 .overlay {
                     if !preferences.hasSeenOrientation {
-                        OrientationOverlay(selectedTab: $selectedTab, frames: orientationFrames.rects) {
+                        OrientationOverlay(selectedTab: $selectedTab, frames: orientationFrames) {
                             preferences.hasSeenOrientation = true
                             selectedTab = .today
                         }
@@ -44,7 +45,14 @@ struct RootView: View {
             }
         }
         .onOpenURL { url in
-            if DeepLink(url: url) == .today { selectedTab = .today }
+            if DeepLink(url: url) == .today, preferences.hasSeenOrientation {
+                selectedTab = .today
+            }
+        }
+        .onChange(of: preferences.hasSeenOrientation) { _, seen in
+            orientationFrames.rects.removeAll()
+            orientationFrames.activeTarget = nil
+            if !seen { selectedTab = .today }
         }
         .onChange(of: preferences.selectedTradition) { WidgetCenter.shared.reloadAllTimelines() }
         .onChange(of: preferences.discreetLockScreen) { WidgetCenter.shared.reloadAllTimelines() }

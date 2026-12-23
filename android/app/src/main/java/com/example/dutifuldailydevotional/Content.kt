@@ -139,20 +139,25 @@ data class TextDivision(val number: Int, val verses: List<TextVerse>)
 
 /** Spec §4.3 full-text files. */
 object LocalText {
-    fun division(json: String, number: Int): TextDivision? = try {
+    fun divisions(json: String): Map<Int, TextDivision> = try {
         val divisions = JSONObject(json).getJSONArray("divisions")
-        (0 until divisions.length()).map { divisions.getJSONObject(it) }
-            .firstOrNull { it.getInt("number") == number }
-            ?.let { d ->
+        buildMap(divisions.length()) {
+            for (i in 0 until divisions.length()) {
+                val d = divisions.getJSONObject(i)
+                val number = d.getInt("number")
                 val verses = d.getJSONArray("verses")
-                TextDivision(number, (0 until verses.length()).map {
-                    val v = verses.getJSONObject(it)
+                val parsedVerses = List(verses.length()) { vIndex ->
+                    val v = verses.getJSONObject(vIndex)
                     TextVerse(v.getInt("number"), v.getString("text"))
-                })
+                }
+                put(number, TextDivision(number, parsedVerses))
             }
+        }
     } catch (e: JSONException) {
-        null
+        emptyMap()
     }
+
+    fun division(json: String, number: Int): TextDivision? = divisions(json)[number]
 
     /** The referenced verses joined with spaces, or null if any is missing. */
     fun passageText(division: TextDivision, reference: SourceReference): String? {
@@ -162,15 +167,21 @@ object LocalText {
     }
 }
 
-/** Loads bundled assets, caching each tradition's entries for the life of the process. */
+/** Loads bundled assets, caching each tradition's entries and recently opened full texts. */
 object ContentRepository {
     private val cache = mutableMapOf<Tradition, List<Devotional>>()
+    private val textCache = object : LinkedHashMap<String, Map<Int, TextDivision>>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<Int, TextDivision>>?): Boolean = size > 8
+    }
 
     fun devotionals(context: Context, tradition: Tradition): List<Devotional> = synchronized(cache) {
-        cache.getOrPut(tradition) {
-            readAsset(context, "Devotionals/${tradition.key}.json")?.let { DevotionalParser.parse(it, tradition) }
-                ?: emptyList()
-        }
+        cache[tradition]?.let { return it }
+        val loaded = readAsset(context, "Devotionals/${tradition.key}.json")
+            ?.let { DevotionalParser.parse(it, tradition) }
+            .orEmpty()
+        // Empty means the read failed; leave it uncached so a later call can retry.
+        if (loaded.isNotEmpty()) cache[tradition] = loaded
+        loaded
     }
 
     fun today(context: Context, tradition: Tradition, date: LocalDate = LocalDate.now()): Devotional? =
@@ -178,15 +189,22 @@ object ContentRepository {
 
     fun byId(context: Context, id: String): Devotional? {
         val parts = id.split("-")
-        val tradition = Tradition.fromKey(parts.getOrNull(0)) ?: return null
-        val day = parts.getOrNull(1)?.toIntOrNull() ?: return null
+        if (parts.size != 2) return null
+        val tradition = Tradition.fromKey(parts[0]) ?: return null
+        val day = parts[1].toIntOrNull() ?: return null
         return devotionals(context, tradition).firstOrNull { it.day == day }
     }
 
     fun division(context: Context, devotional: Devotional): Pair<SourceReference, TextDivision>? {
         val reference = SourceReference.parse(devotional.reference, devotional.tradition) ?: return null
-        val json = readAsset(context, "${devotional.tradition.textDirectory}/${reference.work}.json") ?: return null
-        return LocalText.division(json, reference.division)?.let { reference to it }
+        val path = "${devotional.tradition.textDirectory}/${reference.work}.json"
+        val divisions = synchronized(textCache) { textCache[path] } ?: run {
+            val json = readAsset(context, path) ?: return null
+            val parsed = LocalText.divisions(json)
+            if (parsed.isNotEmpty()) synchronized(textCache) { textCache[path] = parsed }
+            parsed
+        }
+        return divisions[reference.division]?.let { reference to it }
     }
 
     private fun readAsset(context: Context, path: String): String? = try {

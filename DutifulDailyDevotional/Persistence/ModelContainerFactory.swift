@@ -11,6 +11,7 @@ enum ModelContainerFactory {
            let container = try? ModelContainer(
                for: schema,
                configurations: ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)) {
+            protectStoreFiles(at: url)
             return container
         }
         // The on-disk store could not open (e.g. disk full). Keep the app usable; notes last until quit.
@@ -38,5 +39,18 @@ enum ModelContainerFactory {
         values.isExcludedFromBackup = true
         try directory.setResourceValues(values)
         return directory.appendingPathComponent("UserData.store")
+    }
+
+    /// CoreData/SwiftData defaults SQLite files to `.completeUntilFirstUserAuthentication`; override them
+    /// explicitly so notes and favorites stay encrypted whenever the device is locked (spec §7).
+    private static func protectStoreFiles(at storeURL: URL) {
+        let fileManager = FileManager.default
+        let protection: [FileAttributeKey: Any] = [.protectionKey: FileProtectionType.complete]
+        for suffix in ["", "-wal", "-shm"] {
+            let path = storeURL.path + suffix
+            if fileManager.fileExists(atPath: path) {
+                try? fileManager.setAttributes(protection, ofItemAtPath: path)
+            }
+        }
     }
 }

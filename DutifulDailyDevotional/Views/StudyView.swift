@@ -44,6 +44,8 @@ struct JournalEditor: View {
     @Environment(\.modelContext) private var context
     @Query private var notes: [JournalNote]
     @State private var text = ""
+    @State private var activeNote: JournalNote?
+    @State private var loaded = false
 
     init(devotionalID: String) {
         self.devotionalID = devotionalID
@@ -51,26 +53,31 @@ struct JournalEditor: View {
     }
 
     var body: some View {
-        TextEditor(text: $text)
-            .frame(minHeight: 160)
-            .padding(4)
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(.secondary.opacity(0.4)))
-            .accessibilityLabel("Private note")
-            .onAppear { text = notes.first?.text ?? "" }
-            .onChange(of: text) { save() }
-        if ModelContainerFactory.isUsingInMemoryFallback {
-            Text("Device storage is unavailable, so this note won't be saved after you quit the app.")
-                .font(.footnote).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 8) {
+            TextEditor(text: $text)
+                .frame(minHeight: 160)
+                .padding(4)
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(.secondary.opacity(0.4)))
+                .accessibilityLabel("Private note")
+                .onAppear { load() }
+                .onChange(of: text) { save() }
+                .onDisappear { try? context.save() }
+            if ModelContainerFactory.isUsingInMemoryFallback {
+                Text("Device storage is unavailable, so this note won't be saved after you quit the app.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
         }
     }
 
+    private func load() {
+        guard !loaded else { return }
+        loaded = true
+        activeNote = notes.first
+        text = activeNote?.text ?? ""
+    }
+
     private func save() {
-        if let note = notes.first {
-            guard note.text != text else { return }
-            note.text = text
-            note.updatedAt = .now
-        } else if !text.isEmpty {
-            context.insert(JournalNote(devotionalID: devotionalID, text: text))
-        }
+        guard loaded else { return }
+        activeNote = JournalStore.save(text: text, for: devotionalID, existing: activeNote ?? notes.first, in: context)
     }
 }

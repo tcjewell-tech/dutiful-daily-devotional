@@ -2,10 +2,12 @@
 
 package com.example.dutifuldailydevotional
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.core.net.toUri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -65,6 +68,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -73,15 +78,22 @@ internal enum class Tab(val label: String) { TODAY("Today"), ARCHIVE("Archive"),
 
 /** Screens pushed over the tabs, saved as strings so they survive rotation: "detail:<id>", "study:<id>", "talk", "help", "about". */
 @Composable
-fun App(userData: UserData) {
+fun App(userData: UserData, today: LocalDate = LocalDate.now(), openTodaySignal: Int = 0) {
     val context = LocalContext.current
     var tradition by remember { mutableStateOf(userData.tradition) }
     var stack by rememberSaveable { mutableStateOf(listOf<String>()) }
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
     var seenOrientation by remember { mutableStateOf(userData.hasSeenOrientation) }
-    val push: (String) -> Unit = { stack = stack + it }
+    val push: (String) -> Unit = { if (stack.lastOrNull() != it) stack = stack + it }
     val back: () -> Unit = { stack = stack.dropLast(1) }
     BackHandler(enabled = stack.isNotEmpty(), onBack = back)
+
+    LaunchedEffect(openTodaySignal) {
+        if (openTodaySignal > 0 && seenOrientation) {
+            stack = emptyList()
+            tab = Tab.TODAY
+        }
+    }
 
     val current = tradition
     if (current == null) {
@@ -172,8 +184,8 @@ fun App(userData: UserData) {
                         ) { padding ->
                             Box(Modifier.padding(padding)) {
                                 when (tab) {
-                                    Tab.TODAY -> TodayContent(current, userData) { push("study:$it") }
-                                    Tab.ARCHIVE -> ArchiveContent(current) { push("detail:$it") }
+                                    Tab.TODAY -> TodayContent(current, today, userData) { push("study:$it") }
+                                    Tab.ARCHIVE -> ArchiveContent(current, today) { push("detail:$it") }
                                     Tab.FAVORITES -> FavoritesContent(userData) { push("detail:$it") }
                                     Tab.SETTINGS -> SettingsContent(
                                         selected = current,
@@ -261,10 +273,9 @@ private fun OnboardingScreen(onChoose: (Tradition) -> Unit) {
 }
 
 @Composable
-private fun TodayContent(tradition: Tradition, userData: UserData, onStudy: (String) -> Unit) {
+private fun TodayContent(tradition: Tradition, today: LocalDate, userData: UserData, onStudy: (String) -> Unit) {
     val context = LocalContext.current
-    // shortcut: "today" is read whenever this tab is shown; an app left open across midnight updates on the next tab switch.
-    val devotional = ContentRepository.today(context, tradition)
+    val devotional = ContentRepository.today(context, tradition, date = today)
     if (devotional == null) {
         Unavailable()
     } else {
@@ -334,68 +345,95 @@ private fun DevotionalContent(devotional: Devotional, userData: UserData, onStud
 /** User-initiated only, through the system share sheet. */
 private fun share(context: Context, text: String) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-    context.startActivity(Intent.createChooser(send, null))
+    try {
+        context.startActivity(Intent.createChooser(send, null))
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, "No app available to share this reading.", Toast.LENGTH_SHORT).show()
+    }
 }
 
 @Composable
 private fun StudyContent(devotional: Devotional, userData: UserData) {
     val context = LocalContext.current
-    var note by rememberSaveable(devotional.id) { mutableStateOf(userData.note(devotional.id)) }
-    val inContext = remember(devotional.id) { ContentRepository.division(context, devotional) }
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+    // Persisted on every keystroke in app-private storage; avoid copying private notes into savedInstanceState.
+    var note by remember(devotional.id) { mutableStateOf(userData.note(devotional.id)) }
+    var inContext by remember(devotional.id) { mutableStateOf<Pair<SourceReference, TextDivision>?>(null) }
+    var contextLoaded by remember(devotional.id) { mutableStateOf(false) }
+    LaunchedEffect(devotional.id) {
+        inContext = withContext(Dispatchers.IO) { ContentRepository.division(context, devotional) }
+        contextLoaded = true
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(devotional.theme, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-            Text(devotional.reference, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Heading("Questions for reflection")
-            devotional.studyPrompts.forEachIndexed { i, prompt -> Text("${i + 1}. $prompt") }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Heading("Private note")
-            OutlinedTextField(
-                value = note,
-                onValueChange = {
-                    note = it
-                    userData.setNote(devotional.id, it)
-                },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp),
-                label = { Text("Private note") },
-            )
-            Text("Stored only on this device. Never shown in the widget.", style = MaterialTheme.typography.bodySmall)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Heading("In context")
-            if (inContext == null) {
-                // Full texts not bundled yet, or the reference can't be parsed: show the passage alone.
-                Text(devotional.passageText)
+        item(key = "header") {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+                Text(devotional.theme, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
                 Text(devotional.reference, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                val (reference, division) = inContext
-                division.verses.forEach { verse ->
-                    val highlighted = reference.contains(verse.number)
-                    Surface(
-                        color = if (highlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-                    ) {
-                        Text("${verse.number}  ${verse.text}", modifier = Modifier.padding(if (highlighted) 6.dp else 0.dp))
-                    }
+            }
+        }
+        item(key = "prompts") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+                Heading("Questions for reflection")
+                devotional.studyPrompts.forEachIndexed { i, prompt -> Text("${i + 1}. $prompt") }
+            }
+        }
+        item(key = "note") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+                Heading("Private note")
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = {
+                        note = it
+                        userData.setNote(devotional.id, it)
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp),
+                    label = { Text("Private note") },
+                )
+                Text("Stored only on this device. Never shown in the widget.", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        item(key = "context-heading") {
+            Heading("In context")
+        }
+        val loaded = inContext
+        if (loaded != null) {
+            val (reference, division) = loaded
+            items(division.verses, key = { it.number }) { verse ->
+                val highlighted = reference.contains(verse.number)
+                Surface(
+                    color = if (highlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+                ) {
+                    Text("${verse.number}  ${verse.text}", modifier = Modifier.padding(if (highlighted) 6.dp else 0.dp))
                 }
+            }
+        } else if (contextLoaded) {
+            item(key = "fallback") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Full texts not bundled yet, or the reference can't be parsed: show the passage alone.
+                    Text(devotional.passageText)
+                    Text(devotional.reference, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        } else {
+            item(key = "loading") {
+                CircularProgressIndicator()
             }
         }
     }
 }
 
 @Composable
-private fun ArchiveContent(tradition: Tradition, onOpen: (String) -> Unit) {
+private fun ArchiveContent(tradition: Tradition, today: LocalDate, onOpen: (String) -> Unit) {
     val context = LocalContext.current
     val entries = ContentRepository.devotionals(context, tradition)
     if (entries.isEmpty()) return Unavailable()
-    val dates = remember { DevotionalProvider.datesThisYear(LocalDate.now()).reversed() }
+    val dates = remember(today) { DevotionalProvider.datesThisYear(today).reversed() }
     val format = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
     LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
         items(dates) { date ->
@@ -490,7 +528,13 @@ private fun NeedToTalkContent() {
 @Composable
 private fun CallButton(label: String, number: String) {
     val context = LocalContext.current
-    Button(onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number"))) }) {
+    Button(onClick = {
+        try {
+            context.startActivity(Intent(Intent.ACTION_DIAL, "tel:$number".toUri()))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, "No phone app available. Dial $number directly.", Toast.LENGTH_LONG).show()
+        }
+    }) {
         Icon(Icons.Filled.Phone, null)
         Text("  $label")
     }

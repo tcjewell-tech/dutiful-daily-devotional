@@ -20,6 +20,8 @@ class DevotionalWidget : AppWidgetProvider() {
     }
 
     companion object {
+        const val EXTRA_OPEN_TODAY = "open_today"
+
         /** Called by the app when the tradition changes. */
         fun updateAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
@@ -40,8 +42,11 @@ class DevotionalWidget : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_reference, devotional.reference)
                 views.setViewVisibility(R.id.widget_reference, View.VISIBLE)
             }
+            val intent = Intent(context, MainActivity::class.java)
+                .putExtra(EXTRA_OPEN_TODAY, true)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             val open = PendingIntent.getActivity(
-                context, 0, Intent(context, MainActivity::class.java),
+                context, 0, intent,
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             views.setOnClickPendingIntent(R.id.widget_root, open)

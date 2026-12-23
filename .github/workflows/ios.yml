@@ -46,7 +46,7 @@ jobs:
 
       - name: No-network guard
         run: |
-          if grep -rnE 'URLSession|WKWebView|https?://' --include='*.swift' Shared DutifulDailyDevotional DutifulDailyDevotionalWidget; then
+          if grep -rnE 'URLSession|WKWebView|SFSafariViewController|CFNetwork|NWConnection|\bimport Network\b|https?://' --include='*.swift' Shared DutifulDailyDevotional DutifulDailyDevotionalWidget; then
             echo "Networking APIs or web URLs found in Swift sources (spec section 7)." && exit 1
           fi
 

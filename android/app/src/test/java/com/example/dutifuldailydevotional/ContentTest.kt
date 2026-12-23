@@ -89,11 +89,33 @@ class ContentTest {
 
     @Test fun fullTextLookupUsesSharedFixture() {
         val json = File(repoRoot, "DutifulDailyDevotionalTests/Fixtures/Texts/web/John.json").readText()
-        val division = LocalText.division(json, 14)!!
+        val divisions = LocalText.divisions(json)
+        val division = divisions[14]!!
         assertEquals(listOf(26, 27, 28), division.verses.map { it.number })
         val text = LocalText.passageText(division, SourceReference("John", 14, 27..28))!!
         assertTrue(text.startsWith("Peace I leave with you.") && text.endsWith("for the Father is greater than I."))
         assertNull(LocalText.passageText(division, SourceReference("John", 14, 28..30)))
         assertNull(LocalText.division(json, 15))
+    }
+
+    @Test fun everyPassageMatchesBundledFullText() {
+        fun normalize(text: String) = text.trim().split(Regex("\\s+")).joinToString(" ")
+        val textsRoot = File(repoRoot, "DutifulDailyDevotional/Resources/Texts")
+        val workCache = mutableMapOf<String, Map<Int, TextDivision>>()
+        var checked = 0
+        for (t in Tradition.entries) {
+            for (entry in entries(t)) {
+                val ref = SourceReference.parse(entry.reference, t)!!
+                val key = "${t.textDirectory}/${ref.work}.json"
+                val divisions = workCache.getOrPut(key) {
+                    LocalText.divisions(File(textsRoot, key).readText())
+                }
+                val division = divisions[ref.division]!!
+                val full = LocalText.passageText(division, ref)!!
+                assertEquals(entry.id, normalize(entry.passageText), normalize(full))
+                checked++
+            }
+        }
+        assertEquals(1080, checked)
     }
 }
